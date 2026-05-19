@@ -5,9 +5,10 @@ import sys
 
 
 def test_type_checker_reports_no_errors() -> None:
+    mypy = os.path.join(os.path.dirname(sys.executable), "mypy")
     try:
         subprocess.check_output(
-            ["mypy"],
+            [mypy],
             stderr=subprocess.STDOUT,
             encoding="utf-8",
         )
@@ -16,9 +17,10 @@ def test_type_checker_reports_no_errors() -> None:
 
 
 def test_imports_are_sorted() -> None:
+    isort = os.path.join(os.path.dirname(sys.executable), "isort")
     try:
         subprocess.check_output(
-            ["isort", "--check", "src", "tests"],
+            [isort, "--check", "src", "tests"],
             stderr=subprocess.STDOUT,
             encoding="utf-8",
         )

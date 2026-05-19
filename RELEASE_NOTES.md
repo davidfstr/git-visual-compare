@@ -1,7 +1,7 @@
 Release Notes
 -------------
 
-### main
+### v1.3.0 (May 19, 2026)
 
 * Code review tools
     * File section headers now have a "[ ] Reviewed" checkbox.

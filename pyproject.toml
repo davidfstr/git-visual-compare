@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "gvc"
-version = "1.2.0"
+version = "1.3.0"
 description = "Git Visual Compare — a GUI diff viewer driven from the command line"
 authors = [
     { name = "David Foster", email = "david@dafoster.net" },

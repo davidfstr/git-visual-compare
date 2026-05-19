@@ -4,9 +4,15 @@
 # Usage (run command):
 #   ./sandbox poetry run pytest
 #   ./sandbox claude --dangerously-skip-permissions
-# 
+#   ./sandbox --add-dirs-ro /some/path -- claude --dangerously-skip-permissions
+#
 # Usage (output sandbox *.sb profile to stdout)
 #   ./sandbox --stdout
+#
+# Forwarded safehouse flags (must precede the command, optionally followed by --):
+#   --add-dirs PATHS / --add-dirs=PATHS
+#   --add-dirs-ro PATHS / --add-dirs-ro=PATHS
+#   --stdout
 #
 # This script wraps `safehouse` (https://agent-safehouse.dev/) with the set of
 # enables, env-pass entries, and append-profile required for gvc work:
@@ -87,9 +93,47 @@ fi
 # Run
 
 if (( $# == 0 )); then
-    echo "usage: $0 [--stdout] <command> [args...]" >&2
+    echo "usage: $0 [--add-dirs PATHS | --add-dirs-ro PATHS | --stdout]... [--] [<command> [args...]]" >&2
     exit 2
 fi
+
+# Parse leading sandbox-wrapper flags and forward them verbatim to safehouse.
+# Parsing stops at the first non-flag arg or an explicit `--`, at which point
+# the remainder is treated as the command to run. `--stdout` is just another
+# passthrough flag; when given, safehouse prints the policy and ignores any
+# trailing command.
+PASSTHROUGH_ARGS=()
+while (( $# > 0 )); do
+    case "$1" in
+        --stdout)
+            PASSTHROUGH_ARGS+=("$1")
+            shift
+            ;;
+        --add-dirs|--add-dirs-ro)
+            if (( $# < 2 )); then
+                echo "error: $1 requires a value" >&2
+                exit 2
+            fi
+            PASSTHROUGH_ARGS+=("$1" "$2")
+            shift 2
+            ;;
+        --add-dirs=*|--add-dirs-ro=*)
+            PASSTHROUGH_ARGS+=("$1")
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        -*)
+            echo "error: unknown option: $1" >&2
+            exit 2
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
 
 # Signal to the gvc test suite that some capabilities are restricted.
 export GVC_SEATBELT_SANDBOX=1
@@ -113,13 +157,11 @@ SAFEHOUSE_COMMON_ARGS=(
     --append-profile="$SCRIPT_DIR/sandbox-gvc-safehouse-extensions.sb"
 )
 
-if [[ "${1:-}" == "--stdout" ]]; then
-    # Output *.sb policy to stdout
-    exec "$SAFEHOUSE_REAL" "${SAFEHOUSE_COMMON_ARGS[@]}" --stdout
+# NOTE: safehouse will dynamically add permissions based on the command name
+#       that is run. In particular Claude Code ("claude") will add the
+#       60-agents/claude-code.sb profile.
+if (( $# > 0 )); then
+    exec "$SAFEHOUSE_REAL" "${SAFEHOUSE_COMMON_ARGS[@]}" ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"} -- "$@"
 else
-    # Run command
-    # NOTE: safehouse will dynamically add permissions based on the command name
-    #       that is run. In particular Claude Code ("claude") will add the
-    #       60-agents/claude-code.sb profile.
-    exec "$SAFEHOUSE_REAL" "${SAFEHOUSE_COMMON_ARGS[@]}" -- "$@"
+    exec "$SAFEHOUSE_REAL" "${SAFEHOUSE_COMMON_ARGS[@]}" ${PASSTHROUGH_ARGS[@]+"${PASSTHROUGH_ARGS[@]}"}
 fi

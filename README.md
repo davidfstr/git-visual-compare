@@ -2,11 +2,11 @@
 
 > The ease of a visual diff viewer, the power of a command-line diffing tool.
 
-<img src="https://github.com/davidfstr/git-visual-compare/blob/main/src/gvc/assets/icon.png?raw=true" alt="gvc logo" align="right" width="200" />
+<img src="https://raw.githubusercontent.com/davidfstr/git-visual-compare/main/src/gvc/assets/icon.png" alt="gvc logo" align="right" width="200" />
 
 **gvc** is a lightweight macOS GUI for viewing `git diff` output. Run `gvc` where you'd normally run `git diff` - it opens a native window displaying a formatted, scrollable, searchable diff. It was built as a modern replacement for [GitX](https://gitx.frim.nl/)'s `--diff` mode, which served gvc's author faithfully for over a decade but lacked dark mode, find, and active maintenance.
 
-![Screenshot of gvc, showing a diff in dark mode](https://github.com/davidfstr/git-visual-compare/blob/main/README/screenshot-dark.png?raw=true)
+![Screenshot of gvc, showing a diff in dark mode](https://raw.githubusercontent.com/davidfstr/git-visual-compare/main/README/screenshot-dark.png)
 
 ## Why Another Diff Tool?
 
@@ -68,5 +68,5 @@ Each invocation opens a new window. The CLI returns immediately - your terminal 
 
 ## Release Notes
 
-See [RELEASE_NOTES.md](RELEASE_NOTES.md)
+See [RELEASE_NOTES.md](https://github.com/davidfstr/git-visual-compare/blob/main/RELEASE_NOTES.md)
 # 

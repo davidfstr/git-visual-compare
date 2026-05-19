@@ -6,6 +6,21 @@ build-backend = "poetry.core.masonry.api"
 name = "gvc"
 version = "1.2.0"
 description = "Git Visual Compare — a GUI diff viewer driven from the command line"
+authors = [
+    { name = "David Foster", email = "david@dafoster.net" },
+]
+readme = "README.md"
+license = { text = "MIT" }
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: MacOS X",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Natural Language :: English",
+    "Operating System :: MacOS :: MacOS X",
+    "Topic :: Software Development :: Version Control",
+    "Topic :: Software Development :: Version Control :: Git",
+]
 requires-python = ">=3.14"
 dependencies = [
     "pywebview>=5.0",

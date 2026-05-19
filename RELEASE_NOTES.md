@@ -13,6 +13,10 @@ Release Notes
     * Collapsing a file section (via its header or the Reviewed checkbox) now
       attempts to keep the section header in view.
 
+* Development improvements
+    * A strict deny-by-default sandbox is available at `./sandbox` to safely
+      run Claude Code in during development.
+
 ### v1.2.0 (May 10, 2026)
 
 * Usability improvements

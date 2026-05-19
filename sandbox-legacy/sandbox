@@ -257,7 +257,8 @@ cat > "$SBPL" << BASE_SBPL_END
 ; Project directory (test outputs, .pytest_cache, etc.)
 (allow file-write* (subpath "$SCRIPT_DIR"))
 ; Deny writes to the sandbox script itself and Claude Code config (more specific rules override the subpath above)
-(deny file-write* (literal "$SCRIPT_DIR/sandbox"))
+(deny file-write* (subpath "$SCRIPT_DIR/sandbox-legacy"))
+(deny file-write* (literal "$SCRIPT_DIR/sandbox-legacy/sandbox"))
 (deny file-write* (subpath "$SCRIPT_DIR/.claude"))
 BASE_SBPL_END
 

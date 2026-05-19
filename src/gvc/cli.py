@@ -20,6 +20,9 @@ import time
 # Main
 
 def main() -> None:
+    if sys.platform != "darwin":
+        sys.exit("gvc: requires macOS.")
+
     args = sys.argv[1:]
 
     # If invoked as `--gui-server <request_file>` by another gvc process,

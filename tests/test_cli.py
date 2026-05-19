@@ -5,6 +5,8 @@ from harness.diff_fixture import DiffFixture
 from harness.sandbox import GvcSandbox
 import os
 import pytest
+import sys
+from unittest.mock import patch
 
 
 _IN_SEATBELT_SANDBOX = (
@@ -16,6 +18,26 @@ _IN_SEATBELT_SANDBOX = (
 
 
 # === Test: Application: Lifecycle ===
+
+def test_when_run_on_non_macos_then_exits_with_message() -> None:
+    # Pop gvc.cli so it re-imports fresh inside the patched context.
+    # This ensures top-level pyobjc imports (absent on non-macOS) are also simulated.
+    saved = sys.modules.pop("gvc.cli", None)
+    try:
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.dict(sys.modules, {"AppKit": None, "Foundation": None}),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            import gvc.cli
+            gvc.cli.main()
+    finally:
+        sys.modules.pop("gvc.cli", None)
+        if saved is not None:
+            sys.modules["gvc.cli"] = saved
+
+    assert exc_info.value.code == "gvc: requires macOS."
+
 
 def test_when_gvc_run_in_terminal_given_no_gui_running_then_starts_gui_and_opens_new_diff_window(
     subtests: pytest.Subtests,

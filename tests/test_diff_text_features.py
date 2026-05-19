@@ -5,12 +5,12 @@ correctly.
 
 from harness.app import GvcApp
 from harness.diff_fixture import DiffFixture
-from harness.playwrightkit import Page, expect
+from harness.playwrightkit import expect, Page
 from harness.sandbox import GvcSandbox
 import json
 import pytest
 import time
-from typing import Literal, assert_never
+from typing import assert_never, Literal
 
 
 # === Test: Font Size Adjustable ===

@@ -6,6 +6,7 @@ from importlib.resources import files
 import json
 from typing import Any, TYPE_CHECKING
 
+
 if TYPE_CHECKING:
     from harness.playwrightkit._page import Page
 

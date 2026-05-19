@@ -18,7 +18,7 @@ def test_type_checker_reports_no_errors() -> None:
 def test_imports_are_sorted() -> None:
     try:
         subprocess.check_output(
-            ["isort", "--check-only", "src/gvc"],
+            ["isort", "--check", "src", "tests"],
             stderr=subprocess.STDOUT,
             encoding="utf-8",
         )

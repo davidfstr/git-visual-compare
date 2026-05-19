@@ -2,6 +2,7 @@ from collections.abc import Callable
 import time
 from typing import TYPE_CHECKING, TypeVar
 
+
 if TYPE_CHECKING:
     from harness.playwrightkit._locator import Locator
 

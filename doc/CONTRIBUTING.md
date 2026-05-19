@@ -53,7 +53,7 @@ npm run tsc
 Run isort to sort imports:
 
 ```bash
-isort src
+isort src tests
 ```
 
 ## Running gvc

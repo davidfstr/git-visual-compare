@@ -6,7 +6,7 @@
 
 **gvc** is a lightweight macOS GUI for viewing `git diff` output. Run `gvc` where you'd normally run `git diff` - it opens a native window displaying a formatted, scrollable, searchable diff. It was built as a modern replacement for [GitX](https://gitx.frim.nl/)'s `--diff` mode, which served gvc's author faithfully for over a decade but lacked dark mode, find, and active maintenance.
 
-![Screenshot of gvc, showing a diff in dark mode](https://raw.githubusercontent.com/davidfstr/git-visual-compare/main/README/screenshot-dark.png)
+![Screenshot of gvc, showing a diff in dark mode](https://raw.githubusercontent.com/davidfstr/git-visual-compare/main/README/screenshot-dark-2.png)
 
 ## Why Another Diff Tool?
 

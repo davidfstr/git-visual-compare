@@ -58,54 +58,17 @@ isort src tests
 
 ## Running gvc
 
-Three ways to build and run:
-
-**A. Unbundled (fast iteration, no build step):**
-
 ```bash
 poetry run gvc [git-diff-args...]
 ```
 
-**B. Editable `.app` (fast iteration, build once edit many, correct Dock tooltip):**
-
-```bash
-poetry run python build_app.py -e
-./dist/gvc.app/Contents/MacOS/gvc [git-diff-args...]
-```
-
-**C. Distribution `.app` (standalone):**
-
-```bash
-poetry run python build_app.py
-./dist/gvc.app/Contents/MacOS/gvc [git-diff-args...]
-```
-
-Use A or B for day-to-day work. Prefer B over A when you need the `.app`
-context (Dock tooltip says "gvc" instead of "Python", Finder icon, bundled
-Python framework). With B, edits to `*.py`, `*.html`, `*.js`, and `*.css`
-under `src/gvc/` are picked up on the next launch without rebuilding;
-changes to any other files (e.g. `pyproject.toml`, `gvc.spec`, the app
-icon) require rebuilding the `.app` shell. Use C to produce the bundle
-that would ship to end users.
-
 ### Installing a development `gvc` on `PATH`
 
-To invoke your working copy as just `gvc` from anywhere:
-
-**For A** — install an editable console script via pipx:
+To invoke your working copy as just `gvc` from anywhere, install an editable console script via pipx:
 
 ```bash
 pipx install -e .
 ```
-
-**For B or C** — symlink the bundle's executable into a directory on `PATH`:
-
-```bash
-ln -s "$(pwd)/dist/gvc.app/Contents/MacOS/gvc" /usr/local/bin/gvc
-```
-
-The symlink survives rebuilds (the executable path inside the `.app` is
-stable), so you only need to create it once.
 
 ### Claude Code Sandboxing
 

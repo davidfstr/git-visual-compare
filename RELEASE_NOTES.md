@@ -1,6 +1,15 @@
 Release Notes
 -------------
 
+### main
+
+* Visual improvements
+    * App icon is cleaner
+
+* Development improvements
+    * Development sandbox is significantly more concise,
+      relying on build-in rules from Agent Safehouse 0.14+ where possible
+
 ### v1.3.0 (May 19, 2026)
 
 * Code review tools

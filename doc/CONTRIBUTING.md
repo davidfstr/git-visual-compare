@@ -72,7 +72,30 @@ pipx install -e .
 
 ### Claude Code Sandboxing
 
-If you are developing using Claude Code, consider using the custom
-sandbox built for gvc and Claude Code, at [sandbox-README.md](../sandbox-README.md).
-With that sandbox enabled you don't need to manually approve any permission prompts;
-all potentially unsafe actions are denied automatically.
+If you are developing using Claude Code, consider running it inside
+[Agent Safehouse](https://agent-safehouse.dev/), a deny-by-default macOS sandbox.
+You then don't need to manually approve any permission prompts;
+actions outside the sandbox's grants are denied automatically.
+
+Review [.safehouse](../.safehouse) and [sandbox.d](../sandbox.d), which grant
+the extra permissions that gvc development needs. Then trust them (once):
+
+```
+safehouse --always-trust-workdir-config -- echo OK
+```
+
+Then run Claude Code, or any other command, from the root of the checkout:
+
+```
+safehouse claude --dangerously-skip-permissions
+safehouse poetry run pytest
+```
+
+Limitations:
+
+- Outbound network access is unrestricted, so anything readable inside the
+  sandbox could be exfiltrated.
+- Tests that use the `open` command are skipped inside the sandbox.
+- `gvc` itself can only run inside the sandbox with its files redirected to
+  a directory matching `/tmp/gvc-*`, using `GVC_PLATFORMDIRS_ROOT`.
+  The automated tests do this already.

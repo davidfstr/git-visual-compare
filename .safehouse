@@ -1,0 +1,8 @@
+# Agent Safehouse config for developing gvc. See doc/CONTRIBUTING.md.
+# Only loaded once this directory is trusted.
+
+# gvc opens Cocoa windows
+enable=macos-gui
+
+# gvc-specific grants not covered by any Safehouse feature
+append-profile=sandbox.d/50-gvc.sb

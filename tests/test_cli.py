@@ -12,8 +12,10 @@ from unittest.mock import patch
 _IN_SEATBELT_SANDBOX = (
     # Claude Code's own sandbox
     (os.environ.get("CLAUDECODE") == "1" and os.environ.get("SANDBOX_RUNTIME") == "1") or
-    # ./sandbox script (custom Seatbelt profile for local dev/CI)
-    os.environ.get("GVC_SEATBELT_SANDBOX") == "1"
+    # Agent Safehouse, configured by ./.safehouse.
+    # Safehouse sets this variable so that tools can detect its sandbox:
+    # https://github.com/eugene1g/agent-safehouse/pull/38
+    os.environ.get("APP_SANDBOX_CONTAINER_ID") == "agent-safehouse"
 )
 
 
@@ -59,7 +61,7 @@ def test_when_gvc_run_in_terminal_given_no_gui_running_then_starts_gui_and_opens
             # to operate correctly inside a Seatbelt sandbox:
             # - Claude Code's Seatbelt sandbox cannot be configured with
             #   the `(allow lsopen)` rule that `open` needs
-            # - The ./sandbox script doesn't provide an unknown set of
+            # - ./.safehouse does not provide an unknown set of
             #   Mach IPC permissions needed for `open` to forward env vars
             #   to what it launches
             pytest.skip('cannot test "open" inside Seatbelt sandbox')

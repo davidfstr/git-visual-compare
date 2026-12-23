@@ -1,0 +1,27 @@
+;; Grants needed to develop gvc, beyond those from Safehouse's defaults.
+;; Loaded by ./.safehouse.
+;;
+;; Debug sandbox denials:
+;;   /usr/bin/log stream --style compact --predicate 'eventMessage CONTAINS "Sandbox:" AND eventMessage CONTAINS "deny("'
+
+;; CLI <-> GUI IPC, and test harness control.
+;; Tests put their sockets under /tmp/gvc-*.
+(allow network-bind     (local  unix-socket (path-regex #"^/private/tmp/gvc-")))
+(allow network-outbound (remote unix-socket (path-regex #"^/private/tmp/gvc-")))
+
+;; WKWebView spawns GPU, Networking, and WebContent helper processes.
+;; Some service names have a per-PID suffix, so they must be matched by regex.
+(allow mach-lookup
+    (global-name-regex #"^com\.apple\.WebKit\."))
+(allow mach-issue-extension
+    (extension-class "com.apple.webkit.extension.mach"))
+
+;; Needed for WKWebView to load pages. Denials of it are NOT logged.
+(allow mach-lookup
+    (global-name "com.apple.nsurlsessiond"))
+
+;; Protect @davidfstr's sandbox configuration when running a plain `safehouse` sandbox.
+;; @davidfstr's sandbox-default() shell function loads every ./sandbox.d/*.sb,
+;; so a sandboxed process must not be able to create new ones.
+(deny file-write*
+    (regex #"/git-visual-compare/sandbox\.d(/|$)"))

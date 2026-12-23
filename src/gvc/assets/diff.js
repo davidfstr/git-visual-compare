@@ -130,6 +130,12 @@ function onReviewedLabelClick(/** @type {MouseEvent} */ e, /** @type {number} */
     // Auto-collapse when reviewed. Auto-expand when unreviewed.
     const section = /** @type {HTMLDetailsElement} */(document.getElementById(`file-${fileIdx}`));
     section.open = !checked;
+
+    // Dim the file's path when reviewed, in both its section header and the outline
+    section.classList.toggle("reviewed", checked);
+    const row = document.querySelector(`#file-outline .outline-row[data-file-idx="${fileIdx}"]`);
+    if (!row) { throw new Error("outline row for file section not found"); }
+    row.classList.toggle("reviewed", checked);
 }
 
 // -----------------------------------------------------------------------------

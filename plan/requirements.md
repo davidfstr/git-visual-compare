@@ -91,10 +91,12 @@ Each `gvc` invocation opens a new, separate window.
    - For renames, show both old and new paths
      (e.g. "old/path.py -> new/path.py").
    - Clicking a file scrolls to that file's section in the diff.
+   - Files marked as Reviewed are shown in gray text.
 2. **File sections** (below the outline): One collapsible section per file.
    - Default state: expanded.
    - Collapsible via a disclosure triangle on the file header.
    - **Expand all / Collapse all** toggle available.
+   - Files marked as Reviewed show their path in gray text in the file header.
 
 ### 3.2 Line Display
 

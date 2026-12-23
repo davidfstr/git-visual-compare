@@ -3,12 +3,16 @@ Release Notes
 
 ### main
 
-* Visual improvements
-    * App icon is cleaner
+* Code review tools
+    * Files marked as Reviewed now appear in gray, in both the file outline
+      and their section header, so that files still needing review stand out
 
 * Performance improvements
     * First launch of gvc is faster on Apple silicon Macs, because the GUI
       no longer runs under Rosetta
+
+* Branding improvements
+    * App icon is cleaner
 
 * Development improvements
     * Development sandbox is significantly more concise,

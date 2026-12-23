@@ -271,6 +271,49 @@ def test_when_reviewed_checkbox_unchecked_then_section_expands(
         expect(section).to_have_attribute("open", "")
 
 
+def test_when_reviewed_checkbox_toggled_then_only_related_file_in_outline_and_section_header_changes_color(
+    subtests: pytest.Subtests,
+    gvc_app: GvcApp,
+    diff_fixture: DiffFixture,
+) -> None:
+    REVIEWED_COLORS = {
+        "light": "rgb(132, 145, 158)",
+        "dark": "rgb(99, 110, 123)",
+    }
+    UNREVIEWED_COLORS = {
+        "light": "rgb(36, 41, 46)",
+        "dark": "rgb(201, 209, 217)",
+    }
+
+    for appearance in ("light", "dark"):
+        for click_target in (".reviewed-check", ".reviewed-label"):
+            with subtests.test(appearance=appearance, click_target=click_target):
+                window = gvc_app.run_cli(diff_fixture.args, cwd=diff_fixture.repo)
+                gvc_app.set_appearance(window, appearance)
+                page = gvc_app.page(window)
+
+                reviewed_color = REVIEWED_COLORS[appearance]
+                unreviewed_color = UNREVIEWED_COLORS[appearance]
+                file_0 = page.locator("#file-outline .outline-row[data-file-idx='0'] .outline-file")
+                file_1 = page.locator("#file-outline .outline-row[data-file-idx='1'] .outline-file")
+                header_0 = page.locator("#file-0 > summary .file-path")
+                header_1 = page.locator("#file-1 > summary .file-path")
+                expect(file_0).to_have_css("color", unreviewed_color)
+                expect(header_0).to_have_css("color", unreviewed_color)
+
+                # Check
+                page.locator(f"#file-0 > summary {click_target}").click()
+                expect(file_0).to_have_css("color", reviewed_color)
+                expect(file_1).to_have_css("color", unreviewed_color)
+                expect(header_0).to_have_css("color", reviewed_color)
+                expect(header_1).to_have_css("color", unreviewed_color)
+
+                # Uncheck
+                page.locator(f"#file-0 > summary {click_target}").click()
+                expect(file_0).to_have_css("color", unreviewed_color)
+                expect(header_0).to_have_css("color", unreviewed_color)
+
+
 # === Test: Git Diff Appearance ===
 
 @pytest.mark.skip('not yet automated')

@@ -352,7 +352,7 @@ def _trigger_about_menu_item(app: AppKit.NSApplication) -> None:
 def _list_about_panel_texts(app: AppKit.NSApplication) -> list[str]:
     # Locate About Panel window
     for window in app.windows():
-        if type(window).__name__ == "NSPanel" and window.title() == "":
+        if isinstance(window, AppKit.NSPanel) and window.title() == "":
             break
     else:
         return []

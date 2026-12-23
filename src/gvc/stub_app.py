@@ -4,6 +4,7 @@ from importlib.metadata import version as _pkg_version
 from importlib.resources import as_file, files
 import os
 from pathlib import Path
+import platform
 import plistlib
 import shlex
 import shutil
@@ -42,7 +43,8 @@ def ensure_exists() -> Path:
 
     If gvc.app already exists in /Applications, that is returned as-is.
     Otherwise ensures ~/Applications/gvc.app is present and current,
-    regenerating it when the gvc version or Python interpreter has changed.
+    regenerating it when the gvc version, Python interpreter, or
+    preferred CPU architecture has changed.
 
     Respects GVC_STUB_APP_DIR: if set, places the stub there instead of
     ~/Applications.
@@ -70,7 +72,10 @@ def _system_bundle_app() -> Path | None:
 
 
 def _is_current(app_path: Path) -> bool:
-    """True if the stub bundle matches the running gvc version and sys.executable."""
+    """
+    True if the stub bundle matches the running gvc version, sys.executable,
+    and preferred CPU architecture.
+    """
     plist_path = app_path / "Contents" / "Info.plist"
     if not plist_path.exists():
         return False
@@ -84,16 +89,30 @@ def _is_current(app_path: Path) -> bool:
     else:
         bundle_signature = (
             info.get("CFBundleShortVersionString"),
-            info.get("GVCPythonExecutable")
+            info.get("GVCPythonExecutable"),
+            info.get("LSArchitecturePriority"),
         )
     
     # Calculate this gvc process's signature
     my_signature = (
         _pkg_version("gvc"),
-        sys.executable
+        sys.executable,
+        _architecture_priority(),
     )
     
     return bundle_signature == my_signature
+
+
+def _architecture_priority() -> list[str]:
+    """
+    Returns the CPU architectures that macOS should try to launch the stub as,
+    most preferred first. Prefers the architecture this Python is running as.
+    """
+    supported = ["arm64", "x86_64"]
+    current = platform.machine()
+    if current not in supported:
+        return supported
+    return [current] + [arch for arch in supported if arch != current]
 
 
 def _generate(app_path: Path) -> None:
@@ -121,6 +140,12 @@ def _generate(app_path: Path) -> None:
         "CFBundleVersion": _VERSION,
         # Part of stub app's "currentness" identity
         "GVCPythonExecutable": sys.executable,
+        # The stub's executable is a shell script, which has no architecture of
+        # its own. Without this key macOS launches it as x86_64, causing a
+        # universal Python to run (slowly) under Rosetta on Apple silicon.
+        # 
+        # Part of stub app's "currentness" identity
+        "LSArchitecturePriority": _architecture_priority(),
         "LSUIElement": False,
         "NSHighResolutionCapable": True,
         "NSHumanReadableCopyright": _COPYRIGHT,

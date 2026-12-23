@@ -97,6 +97,14 @@ class GvcApp:
             f"Expected {count} window(s); last seen: {last_windows!r}"
         )
 
+    # === Process Inspection ===
+
+    def gui_machine(self) -> str:
+        """Returns the CPU architecture the GUI process is running as (e.g. "arm64")."""
+        machine = self._client.ping()["machine"]
+        assert isinstance(machine, str)
+        return machine
+
     # === DOM Access ===
 
     def page(self, window: WindowInfo) -> Page:

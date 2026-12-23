@@ -4,6 +4,7 @@ from harness.app import GvcApp
 from harness.diff_fixture import DiffFixture
 from harness.sandbox import GvcSandbox
 import os
+import platform
 import pytest
 import sys
 from unittest.mock import patch
@@ -68,6 +69,9 @@ def test_when_gvc_run_in_terminal_given_no_gui_running_then_starts_gui_and_opens
         with GvcSandbox().enable_stub_app() as sandbox, GvcApp(sandbox) as app:
             app.run_cli(diff_fixture.args, cwd=diff_fixture.repo, timeout=COLD_START_TIMEOUT)
             app.wait_for_windows(1)
+
+            # Ensure not running under Rosetta, which slows launch considerably
+            assert app.gui_machine() == platform.machine()
 
     with subtests.test(gui_type='bundled_app'):
         # TODO: Build .app with PyInstaller. Ensure its bundled GUI works.

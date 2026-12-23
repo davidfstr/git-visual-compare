@@ -12,6 +12,7 @@ from gvc import paths
 import json
 import os
 from pathlib import Path
+import platform
 import socket
 import sys
 import threading
@@ -114,7 +115,11 @@ def _handle_request(conn: socket.socket, api: AppApi) -> None:
 
         if method == "ping":
             from importlib.metadata import version as _version
-            result: object = {"pid": os.getpid(), "version": _version("gvc")}
+            result: object = {
+                "machine": platform.machine(),
+                "pid": os.getpid(),
+                "version": _version("gvc"),
+            }
         elif method == "list_windows":
             result = [
                 {"id": w.uid, "title": w.title}

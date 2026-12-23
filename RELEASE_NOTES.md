@@ -6,6 +6,10 @@ Release Notes
 * Visual improvements
     * App icon is cleaner
 
+* Performance improvements
+    * First launch of gvc is faster on Apple silicon Macs, because the GUI
+      no longer runs under Rosetta
+
 * Development improvements
     * Development sandbox is significantly more concise,
       relying on build-in rules from Agent Safehouse 0.14+ where possible

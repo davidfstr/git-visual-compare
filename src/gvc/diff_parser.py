@@ -176,6 +176,17 @@ class FileDiff:
     new_path: str
     hunks: list[Hunk] = field(default_factory=list)
 
+    @property
+    def added_count(self) -> int:
+        return self._count_lines("added")
+
+    @property
+    def removed_count(self) -> int:
+        return self._count_lines("removed")
+
+    def _count_lines(self, kind: LineKind) -> int:
+        return sum(line.kind == kind for hunk in self.hunks for line in hunk.lines)
+
 
 # ------------------------------------------------------------------------------
 # Large Diffs

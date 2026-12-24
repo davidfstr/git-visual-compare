@@ -1,5 +1,6 @@
 """Render a list of FileDiff objects into a self-contained HTML document."""
 
+from dataclasses import dataclass
 from functools import cache
 from gvc.diff_parser import LargeDiffInfo
 import html
@@ -21,8 +22,14 @@ def render(
     """Return a complete HTML document string for the given diff."""
     css, js, html_template = _assets()
 
-    outline_html = _render_outline(file_diffs)
-    diff_parts = [_render_file(fd, i) for i, fd in enumerate(file_diffs)]
+    stats_list = [FileStats.of(fd) for fd in file_diffs]
+    max_total = max((stats.total for stats in stats_list), default=0)
+
+    outline_html = _render_outline(file_diffs, stats_list, max_total)
+    diff_parts = [
+        _render_file(fd, i, stats, max_total)
+        for i, (fd, stats) in enumerate(zip(file_diffs, stats_list, strict=True))
+    ]
     full_diff_html = "\n".join(diff_parts) if diff_parts else (
         '<p style="padding:24px;color:var(--hunk-fg)">No changes.</p>'
     )
@@ -65,7 +72,11 @@ def _render_large_diff_gate(large_diff_info: LargeDiffInfo) -> str:
 # ------------------------------------------------------------------------------
 # Outline Rendering
 
-def _render_outline(file_diffs: list["FileDiff"]) -> str:
+def _render_outline(
+    file_diffs: list["FileDiff"],
+    stats_list: list[FileStats],
+    max_total: int,
+) -> str:
     parts: list[str] = []
     parts.append(
         '<div id="outline-controls">'
@@ -73,16 +84,19 @@ def _render_outline(file_diffs: list["FileDiff"]) -> str:
         '<button class="outline-ctrl-btn" onclick="setAllSections(false)">Collapse all</button>'
         '</div>'
     )
-    for idx, fd in enumerate(file_diffs):
+    for idx, (fd, stats) in enumerate(zip(file_diffs, stats_list, strict=True)):
         status_icon, status_label, file_path = _diff_header(fd)
         file_path_e = _e(file_path)
+        file_path_attr = _e_attr(file_path)
         parts.append(
             f'<div class="outline-row" data-file-idx="{idx}">'
                 f'<button class="outline-handle" type="button" '
                     f'aria-haspopup="menu" aria-label="Reorder" title="Reorder" '
                     f'draggable="true">☰</button>'
-                f'<a class="outline-file" href="#file-{idx}" title="{status_label}: {file_path_e}">'
-                    f'<span class="outline-status">{status_icon}</span>{file_path_e}'
+                f'<a class="outline-file" href="#file-{idx}" title="{status_label}: {file_path_attr}">'
+                    f'<span class="outline-status">{status_icon}</span>'
+                    f'<span class="outline-path"><bdi dir="ltr">{file_path_e}</bdi></span>'
+                    f'{_render_stats(stats, max_total, show_empty_boxes=False)}'
                 f'</a>'
             f'</div>'
         )
@@ -102,6 +116,87 @@ def _diff_header(fd: FileDiff) -> tuple[str, str, str]:
 
 
 # ------------------------------------------------------------------------------
+# Change Stats Rendering
+
+_MAX_STATS_BOXES = 10
+
+
+@dataclass(frozen=True)
+class FileStats:
+    """Counts of the lines changed in a file."""
+    added: int
+    removed: int
+    is_binary: bool = False
+
+    @staticmethod
+    def of(fd: FileDiff) -> FileStats:
+        return FileStats(fd.added_count, fd.removed_count, fd.status == "binary")
+
+    @property
+    def total(self) -> int:
+        return self.added + self.removed
+
+    def box_counts(self, max_total: int) -> tuple[int, int]:
+        """
+        Return the number of (added, removed) boxes that depict the size of this
+        file's change, on a linear scale where the file with the most changed
+        lines (max_total) fills all of the boxes.
+
+        Any nonzero count is depicted by at least 1 box, however small it is.
+        """
+        if self.total == 0:
+            return (0, 0)
+        box_count = max(1, _div_round(_MAX_STATS_BOXES * self.total, max_total))
+        if self.removed == 0:
+            return (box_count, 0)
+        if self.added == 0:
+            return (0, box_count)
+        box_count = max(2, box_count)
+        added_boxes = _div_round(box_count * self.added, self.total)
+        added_boxes = min(max(1, added_boxes), box_count - 1)
+        return (added_boxes, box_count - added_boxes)
+
+
+def _render_stats(stats: FileStats, max_total: int, *, show_empty_boxes: bool) -> str:
+    """
+    Render boxes depicting the size of a file's change, then its total line count.
+
+    If show_empty_boxes then unfilled boxes are shown too, giving a sense of scale
+    in places where there are no nearby files to compare with.
+    """
+    if stats.is_binary:
+        description = "Binary file"
+        total = "–"
+        boxes = ""
+    else:
+        description = f"{stats.added:,} added, {stats.removed:,} removed"
+        total = str(stats.total)
+        added_boxes, removed_boxes = stats.box_counts(max_total)
+        empty_boxes = _MAX_STATS_BOXES - added_boxes - removed_boxes
+        boxes = (
+            '<i class="stats-box-empty"></i>' * (empty_boxes if show_empty_boxes else 0) +
+            '<i class="stats-box-added"></i>' * added_boxes +
+            '<i class="stats-box-removed"></i>' * removed_boxes
+        )
+    # Reserve the same width for every file's total, so that boxes line up
+    total_width = len(str(max_total))
+    # NOTE: The total is rendered with a CSS pseudo-element so that it is
+    #       excluded from Find
+    return (
+        f'<span class="stats" role="img" title="{description}" aria-label="{description}">'
+            f'<span class="stats-boxes">{boxes}</span>'
+            f'<span class="stats-total" data-total="{total}" style="min-width:{total_width}ch"></span>'
+        f'</span>'
+    )
+
+
+def _div_round(a: int, b: int) -> int:
+    """Return a/b for nonnegative integers, rounded to nearest, with halves rounded up."""
+    return (2 * a + b) // (2 * b)
+
+
+
+# ------------------------------------------------------------------------------
 # Per-File Rendering
 
 _STATUS_ICONS = {
@@ -114,16 +209,18 @@ _STATUS_ICONS = {
 _UNKNOWN_STATUS_ICON = "❓"
 
 
-def _render_file(fd: FileDiff, idx: int) -> str:
+def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> str:
     status_icon, status_label, file_path = _diff_header(fd)
     file_path_e = _e(file_path)
+    file_path_attr = _e_attr(file_path)
 
     parts: list[str] = []
     parts.append(
         f'<details class="file-section" id="file-{idx}" open>'
         f'<summary>'
             f'<span class="file-status-icon" title="{status_label}">{status_icon}</span>'
-            f'<span class="file-path">{file_path_e}</span>'
+            f'<span class="file-path" title="{file_path_attr}"><bdi dir="ltr">{file_path_e}</bdi></span>'
+            f'{_render_stats(stats, max_total, show_empty_boxes=True)}'
             f'<label class="reviewed-label" onclick="onReviewedLabelClick(event, {idx})">'
                 f'<input type="checkbox" class="reviewed-check" data-file-idx="{idx}"> Reviewed'
             f'</label>'
@@ -208,6 +305,11 @@ def _load_asset(name: str) -> str:
 def _e(text: str) -> str:
     """HTML-escape a string."""
     return html.escape(text, quote=False)
+
+
+def _e_attr(text: str) -> str:
+    """HTML-escape a string for use inside a quoted attribute value."""
+    return html.escape(text, quote=True)
 
 
 def _lineno(n: int | None) -> str:

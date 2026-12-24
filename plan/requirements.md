@@ -91,12 +91,19 @@ Each `gvc` invocation opens a new, separate window.
    - For renames, show both old and new paths
      (e.g. "old/path.py -> new/path.py").
    - Clicking a file scrolls to that file's section in the diff.
-   - Files marked as Reviewed are shown in gray text.
+     The clickable area, highlighted on hover, includes the file's change stats.
+   - Each file shows its change stats (see 3.7), aligned to the right edge.
+   - Paths too long to fit are shortened at their start ("…/file.py"),
+     to preserve the filename.
+   - Files marked as Reviewed are shown in gray text, with dimmed change stats.
 2. **File sections** (below the outline): One collapsible section per file.
    - Default state: expanded.
    - Collapsible via a disclosure triangle on the file header.
    - **Expand all / Collapse all** toggle available.
-   - Files marked as Reviewed show their path in gray text in the file header.
+   - Each file header shows the same change stats as the outline (see 3.7),
+     and shortens long paths in the same way.
+   - Files marked as Reviewed show their path in gray text in the file header,
+     with dimmed change stats.
 
 ### 3.2 Line Display
 
@@ -139,6 +146,21 @@ rendered immediately. Instead, display a message:
 > "This is a large diff (X files, Y lines). Click here to load."
 
 Clicking the link/button loads and renders the full diff.
+
+### 3.7 Change Stats
+
+Each file shows the relative size of its change, as a row of up to 10 boxes
+followed by the total number of changed lines (added + removed).
+
+- **Scale:** Linear. The file with the most changed lines fills all 10 boxes.
+- **Color:** Green boxes for added lines, then red boxes for removed lines,
+  in proportion. Any nonzero count of added or removed lines gets at least 1 box.
+- **Unfilled boxes:** Shown in gray to the left of the filled boxes, but only in
+  file headers. They give a sense of scale where other files aren't nearby to
+  compare with. In the outline they would be redundant and distracting.
+- **Hovering** shows the separate counts (e.g. "27 added, 4 removed").
+- Binary files show "–" and no boxes.
+- Find does not match change stats.
 
 ---
 

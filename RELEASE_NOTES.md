@@ -14,6 +14,10 @@ Release Notes
 * Branding improvements
     * App icon is cleaner
 
+* Bug fixes
+    * Removed lines starting with "-- " and added lines starting with "++ "
+      are no longer missing from the diff
+
 * Development improvements
     * Development sandbox is significantly more concise,
       relying on build-in rules from Agent Safehouse 0.14+ where possible

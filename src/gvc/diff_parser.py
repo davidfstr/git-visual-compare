@@ -81,7 +81,9 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
             continue
 
         # --- / +++ lines (skip, we already have paths from the header)
-        if line.startswith("--- ") or line.startswith("+++ "):
+        # NOTE: Inside a hunk, such a line is instead a removed line starting
+        #       with "-- " or an added line starting with "++ ".
+        if current_hunk is None and line.startswith(("--- ", "+++ ")):
             # But pick up /dev/null to confirm add/delete status
             if line == "--- /dev/null":
                 current.status = "added"

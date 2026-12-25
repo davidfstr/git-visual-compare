@@ -193,6 +193,26 @@ def test_when_command_f_pressed_then_find_bar_appears(
     expect(page.locator("#find-bar")).to_be_visible()
 
 
+def test_given_multiple_windows_with_same_title_when_find_menuitem_selected_then_find_bar_appears_in_focused_window_only(
+    gvc_app: GvcApp,
+    diff_fixture: DiffFixture,
+) -> None:
+    window1 = gvc_app.run_cli(diff_fixture.args, cwd=diff_fixture.repo)
+    window2 = gvc_app.run_cli(diff_fixture.args, cwd=diff_fixture.repo)
+    assert window1.id != window2.id
+    assert window1.title == window2.title
+    page1 = gvc_app.page(window1)
+    page2 = gvc_app.page(window2)
+    expect(page1.locator("#find-bar")).not_to_be_visible()
+    expect(page2.locator("#find-bar")).not_to_be_visible()
+
+    # NOTE: The most recently opened window is focused
+    gvc_app.select_menuitem(window2, "Meta+f")
+
+    expect(page2.locator("#find-bar")).to_be_visible()
+    expect(page1.locator("#find-bar")).not_to_be_visible()
+
+
 def test_given_find_bar_visible_when_press_escape_then_find_bar_disappears(
     gvc_app: GvcApp,
     diff_fixture: DiffFixture,

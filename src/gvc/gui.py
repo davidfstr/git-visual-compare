@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from gvc.app_api import AppApi
+    import webview
 
 
 # NOTE: Must hold explicit references to these handlers to prevent them from
@@ -291,24 +292,24 @@ def _define_menus(api: AppApi) -> None:
 
     class GvcMenuHandler(NSObject):
         def openFind_(self, sender: object) -> None:
-            title = _key_window_title()
-            if title is not None:
+            window = _key_window(api)
+            if window is not None:
                 threading.Thread(
-                    target=_run_js_in_window_titled, args=(api, title, "openFindBar()"), daemon=True
+                    target=window.evaluate_js, args=("openFindBar()",), daemon=True
                 ).start()
 
         def findNext_(self, sender: object) -> None:
-            title = _key_window_title()
-            if title is not None:
+            window = _key_window(api)
+            if window is not None:
                 threading.Thread(
-                    target=_run_js_in_window_titled, args=(api, title, "menuFindStep(1)"), daemon=True
+                    target=window.evaluate_js, args=("menuFindStep(1)",), daemon=True
                 ).start()
 
         def findPrevious_(self, sender: object) -> None:
-            title = _key_window_title()
-            if title is not None:
+            window = _key_window(api)
+            if window is not None:
                 threading.Thread(
-                    target=_run_js_in_window_titled, args=(api, title, "menuFindStep(-1)"), daemon=True
+                    target=window.evaluate_js, args=("menuFindStep(-1)",), daemon=True
                 ).start()
 
         def increaseFontSize_(self, sender: object) -> None:
@@ -403,33 +404,19 @@ def _define_menus(api: AppApi) -> None:
         print("View menu not found. Cannot add Font Size items.", file=sys.stderr)
 
 
-def _key_window_title() -> str | None:
+def _key_window(api: AppApi) -> webview.Window | None:
     """
-    Returns the title of the current key window.
+    Returns the diff window that is the current key window, if any.
     
     Must be called on the main thread.
     """
-    kw = AppKit.NSApp.keyWindow()
-    if kw is not None:
-        return str(kw.title())
-    if os.environ.get("GVC_TEST_MODE"):
-        from gvc import testmode
-        return testmode.fallback_key_window_title()
-    return None
-
-
-def _run_js_in_window_titled(api: AppApi, title: str, js: str) -> None:
-    """
-    Executes js in the pywebview window with the given title.
-    
-    Must be called on a background thread.
-    """
-    for w in api.open_windows():
-        if w.title == title:
-            w.evaluate_js(js)
-            break
-    else:
-        raise ValueError(f'No such window: {title}')
+    key_window = AppKit.NSApp.keyWindow()
+    if key_window is None:
+        if os.environ.get("GVC_TEST_MODE"):
+            from gvc import testmode
+            return testmode.fallback_key_window()
+        return None
+    return next((w for w in api.open_windows() if w.native == key_window), None)
 
 
 def _run_js_in_some_window(api: AppApi, js: str) -> None:

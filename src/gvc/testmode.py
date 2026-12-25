@@ -262,14 +262,14 @@ _RELEVANT_MODIFIER_BITS: int = (
 )
 
 
-# Title of the window that the menu item being triggered should act on
+# Window that the menu item being triggered should act on
 # if there is no key window. Only accessed on the main thread.
-_fallback_key_window_title: str | None = None
+_fallback_key_window: webview.Window | None = None
 
 
-def fallback_key_window_title() -> str | None:
+def fallback_key_window() -> webview.Window | None:
     """
-    Returns the title of the window that a menu item should act on
+    Returns the window that a menu item should act on
     if there is no key window, or None if no menu item is being triggered
     by a test.
 
@@ -279,7 +279,7 @@ def fallback_key_window_title() -> str | None:
 
     Must be called on the main thread.
     """
-    return _fallback_key_window_title
+    return _fallback_key_window
 
 
 def _select_menuitem_for_shortcut(window: webview.Window, shortcut: str) -> None:
@@ -291,7 +291,7 @@ def _select_menuitem_for_shortcut(window: webview.Window, shortcut: str) -> None
     key_char, modifier_mask = _parse_shortcut(shortcut)
 
     def _trigger() -> None:
-        global _fallback_key_window_title
+        global _fallback_key_window
         app = AppKit.NSApplication.sharedApplication()
         main_menu = app.mainMenu()
         if main_menu is None:
@@ -302,11 +302,11 @@ def _select_menuitem_for_shortcut(window: webview.Window, shortcut: str) -> None
                 f"No menu item for shortcut={shortcut!r} "
                 f"(key={key_char!r} mask={modifier_mask:#010x})"
             )
-        _fallback_key_window_title = window.title
+        _fallback_key_window = window
         try:
             app.sendAction_to_from_(item.action(), item.target(), item)
         finally:
-            _fallback_key_window_title = None
+            _fallback_key_window = None
 
     _run_on_main_thread(_trigger, timeout=5.0)
 

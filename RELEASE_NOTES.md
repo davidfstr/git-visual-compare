@@ -24,6 +24,8 @@ Release Notes
     * Removed lines starting with "-- " and added lines starting with "++ "
       are no longer missing from the diff
     * File paths containing double quotes are displayed correctly
+    * Find menu items now act on the focused window when multiple windows
+      have the same title
 
 * Minor features
     * `gvc --version` now prints the installed version of gvc

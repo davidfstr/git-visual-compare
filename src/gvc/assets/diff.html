@@ -2,11 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <!--
+    Resist HTML injection from improperly escaped diff content.
+    - script-src: 'unsafe-eval' is needed by pywebview's evaluate_js().
+      It doesn't allow injected HTML to run scripts.
+    - style-src: 'unsafe-inline' is needed by style="..." attributes,
+      and by stylesheets that pywebview adds.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-SCRIPT_NONCE' 'unsafe-eval'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title></title>
   <style>
 /* INLINE_CSS */
   </style>
+  <!-- NOTE: Precede diff content (OUTLINE_HTML, DIFF_HTML),
+             so that an improperly escaped unclosed tag cannot swallow this
+             script block or take its nonce -->
+  <script nonce="SCRIPT_NONCE">
+/* INLINE_JS */
+  </script>
 </head>
 <body>
 
@@ -31,9 +45,5 @@
 
   <!-- Wrap-around overlay -->
   <div id="wrap-overlay">⟳</div>
-
-  <script>
-/* INLINE_JS */
-  </script>
 </body>
 </html>

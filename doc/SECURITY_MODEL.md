@@ -57,6 +57,10 @@ In priority order:
 - **Escape everything from the diff** when rendering HTML, using `_e()` or
   `_e_attr()`. JavaScript in a diff window can call into Python through
   pywebview, so HTML injection may be as serious as running code.
+- **Keep the Content Security Policy strict.** It is a second line of defense,
+  in case something isn't escaped. It blocks injected scripts and all network
+  requests made by the page. Attach event handlers in JavaScript, because it
+  also blocks `onclick="..."` attributes.
 - **Don't import code from the current directory.** It is usually the
   repository being reviewed. Pass `-P -E` when launching `python -m`.
   `-P` alone is not enough, because an empty entry in `PYTHONPATH`, such as from
@@ -64,8 +68,8 @@ In priority order:
 
 ## Known limitations
 
-- The rendered page has no Content Security Policy, so escaping is the only
-  defense against HTML injection.
+- The Content Security Policy does not prevent injected HTML from navigating to
+  another page, or from restyling the page to hide changes.
 - Letters that look alike, such as Latin `a` and Cyrillic `а`, are not labeled.
 - Hebrew, Arabic, and other right-to-left letters can visually reorder nearby
   text, even without the bidirectional control characters that are labeled.

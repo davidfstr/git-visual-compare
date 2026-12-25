@@ -8,6 +8,7 @@ from gvc.hidden_chars import (
 )
 import html
 import importlib.resources
+import secrets
 from typing import assert_never, TYPE_CHECKING
 
 
@@ -50,6 +51,7 @@ def render(
         diff_html = full_diff_html
 
     doc = html_template
+    doc = doc.replace("SCRIPT_NONCE", secrets.token_urlsafe(16))
     doc = doc.replace("/* INLINE_CSS */", css)
     doc = doc.replace("/* INLINE_JS */", js)
     doc = doc.replace("<!-- OUTLINE_HTML -->", outline_html)
@@ -66,7 +68,7 @@ def _render_large_diff_gate(large_diff_info: LargeDiffInfo) -> str:
     return (
         f'<div id="large-diff-gate">'
         f'This is a large diff ({size_mb:.1f} MB, ~{large_diff_info.line_count:,} lines). '
-        f'<a href="#" onclick="revealFullDiff(); return false;">Click here to load.</a>'
+        f'<a href="#">Click here to load.</a>'
         f'</div>'
     )
 
@@ -83,8 +85,8 @@ def _render_outline(
     parts: list[str] = []
     parts.append(
         '<div id="outline-controls">'
-        '<button class="outline-ctrl-btn" onclick="setAllSections(true)">Expand all</button>'
-        '<button class="outline-ctrl-btn" onclick="setAllSections(false)">Collapse all</button>'
+        '<button class="outline-ctrl-btn" data-open="true">Expand all</button>'
+        '<button class="outline-ctrl-btn" data-open="false">Collapse all</button>'
         '</div>'
     )
     for idx, (fd, stats) in enumerate(zip(file_diffs, stats_list, strict=True)):
@@ -232,7 +234,7 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
             f'<span class="file-status-icon" title="{status_label}">{status_icon}</span>'
             f'<span class="file-path" title="{file_path_attr}"><bdi dir="ltr">{file_path_e}</bdi></span>'
             f'{_render_stats(stats, max_total, show_empty_boxes=True)}'
-            f'<label class="reviewed-label" onclick="onReviewedLabelClick(event, {idx})">'
+            f'<label class="reviewed-label" data-file-idx="{idx}">'
                 f'<input type="checkbox" class="reviewed-check" data-file-idx="{idx}"> Reviewed'
             f'</label>'
         f'</summary>'

@@ -1,0 +1,72 @@
+# Security Model
+
+What gvc protects, from whom, and what it trusts.
+Use it to decide whether a bug is a vulnerability, and when reviewing changes.
+
+## What gvc protects
+
+In priority order:
+
+1. **The user's machine and account.** Viewing a diff must not run code from
+   the diff or alter files outside gvc's own.
+2. **Review integrity.** What gvc shows must match what `git diff` reported.
+   gvc is used to decide whether code is safe to merge or run, so a change that
+   is hidden, or shown under the wrong file, is a vulnerability.
+3. **Confidentiality of the diff.** It may contain proprietary code or secrets.
+   Viewing a diff must not send any of it elsewhere.
+
+## Attackers
+
+### In scope
+
+- **Malicious contributor** (primary). Controls the content being reviewed:
+  file contents, file names, file modes, and tracked files such as
+  `.gitattributes`. Does not control the user's git config or command line.
+- **Another user on the same Mac.** Must not be able to read diffs or control
+  gvc. We rely on macOS file permissions: gvc's socket is inside `~/Library`,
+  and request files are created readable only by their owner.
+
+### Out of scope
+
+- **Author of a hostile `.git/config`**, such as in an unpacked archive.
+  `git diff` runs programs named in git config (`diff.external`, `textconv`,
+  `core.fsmonitor`), so gvc is exactly as exposed as `git diff` is. Cloning a
+  repository does not copy its config.
+- **A process already running as the user.** It can do anything gvc can.
+- **A sandboxed process, such as a coding agent, that can reach gvc's socket.**
+  gvc is intended for direct use by a human. The sandbox configuration in this
+  repository is only for developing gvc. Do not give a sandboxed process access
+  to the socket of a gvc running outside the sandbox: gvc reads and deletes
+  whatever file path it receives there.
+
+## What gvc trusts
+
+- macOS, Python, git, pywebview, and gvc's other dependencies
+- The user's git config, environment variables, and command line arguments
+
+## Rules that follow
+
+- **Never silently skip diff output.** `diff_parser.parse()` must put any line
+  it does not understand in `FileDiff.unrecognized_lines`, which is shown.
+- **Split the diff only on `\n`.** `str.splitlines()` also splits on `\r`, form
+  feed, U+2028 and others, which lets one line masquerade as several.
+- **Escape everything from the diff** when rendering HTML, using `_e()` or
+  `_e_attr()`. JavaScript in a diff window can call into Python through
+  pywebview, so HTML injection may be as serious as running code.
+- **Don't import code from the current directory.** It is usually the
+  repository being reviewed.
+
+## Known limitations
+
+- When `GVC_NO_STUB_APP` is set, which only tests are expected to do, the GUI is
+  launched using `python -m` from the current directory, which can import code
+  from the repository being reviewed.
+- The rendered page has no Content Security Policy, so escaping is the only
+  defense against HTML injection.
+- Bidirectional and zero-width characters in file contents are not highlighted,
+  so code may read differently than it runs
+  ([Trojan Source](https://trojansource.codes/)).
+- A `\r` at the end of a line is not shown, so a change of only line endings
+  appears as identical removed and added lines.
+- Files that git reports as binary, which a contributor can cause using
+  `.gitattributes`, show only "Binary file differs".

@@ -8,10 +8,14 @@ See doc/SECURITY_MODEL.md.
 from collections.abc import Iterator
 from gvc.cli import GIT_DIFF_COMMAND
 from gvc.diff_parser import FileDiff, parse
-from gvc.renderer import render
+from gvc.renderer import _render_file, FileStats, render
+from html import unescape
 from pathlib import Path
 import pytest
+import random
+import re
 import subprocess
+import unicodedata
 
 
 _HEADER = (
@@ -61,9 +65,8 @@ def test_given_blank_context_line_without_leading_space_then_line_numbers_remain
     ('quo"te.py', 'quo"te.py'),
     ("back\\slash.py", "back\\slash.py"),
     ("x b/x", "x b/x"),
-    # Unprintable characters remain escaped, since they could disguise the path
-    ("new\nline.py", '"new\\nline.py"'),
-    ("bidi\u202eyp.exe", '"bidi\\342\\200\\256yp.exe"'),
+    ("new\nline.py", "new\nline.py"),
+    ("bidi\u202eyp.exe", "bidi\u202eyp.exe"),
 ])
 def test_given_unusual_filename_then_changes_are_attributed_to_it(
     repo: Path, name: str, expected_path: str
@@ -120,6 +123,102 @@ def test_given_option_alters_path_prefixes_then_changes_are_still_shown(repo: Pa
     assert len(_lines(file_diff)) == 2
 
 
+@pytest.mark.parametrize("quote_path", ["true", "false"])
+def test_given_filename_contains_hidden_character_then_character_is_labeled(repo: Path, quote_path: str) -> None:
+    _git(repo, "config", "core.quotePath", quote_path)
+    (repo / "a\u202eb\u3164c.py").write_text("x\n")
+    _git(repo, "add", "--all")
+    html = render(_diff(repo, "--cached"))
+    assert "a[U+202E]b[U+3164]c.py" in _visible_text(html)
+    assert 'title="a[U+202E]b[U+3164]c.py"' in html
+    assert "\u202e" not in html
+
+
+# === Test: Hidden Characters ===
+
+@pytest.mark.parametrize(("char", "label"), [
+    (b"\0", "NUL"),
+    (b"\x1b", "ESC"),
+    (b"\x7f", "DEL"),
+    ("\x9b".encode(), "U+009B"),
+    ("\u00a0".encode(), "U+00A0"),  # no-break space
+    ("\u00ad".encode(), "U+00AD"),  # soft hyphen
+    ("\u034f".encode(), "U+034F"),  # combining grapheme joiner
+    ("\u200b".encode(), "U+200B"),  # zero width space
+    ("\u200d".encode(), "U+200D"),  # zero width joiner
+    ("\u202e".encode(), "U+202E"),  # right-to-left override
+    ("\u2028".encode(), "U+2028"),  # line separator
+    ("\u2800".encode(), "U+2800"),  # blank braille pattern
+    ("\u3164".encode(), "U+3164"),  # Hangul filler
+    ("\ufe0f".encode(), "U+FE0F"),  # variation selector
+    ("\ufeff".encode(), "U+FEFF"),  # byte order mark
+    ("\U000e0041".encode(), "U+E0041"),  # tag character
+    (b"\r", "CR"),
+    (b"\xe9", "0xE9"),  # invalid UTF-8
+])
+def test_given_line_contains_hidden_character_then_character_is_labeled(char: bytes, label: str) -> None:
+    html = render(parse(_HEADER + b"+a" + char + b"b\n"))
+    assert f"+a[{label}]b" in _visible_text(html)
+    html.encode("utf-8")  # contains no surrogates
+
+
+def test_given_hunk_header_or_unrecognized_line_contains_hidden_character_then_character_is_labeled() -> None:
+    html = render(parse(_HEADER.replace(b"+1,2 @@", "+1,2 @@ f\u202e()".encode()) + "?\u200b\n".encode()))
+    assert "@@ f[U+202E]()" in _visible_text(html)
+    assert "?[U+200B]" in _visible_text(html)
+
+
+@pytest.mark.parametrize("text", [
+    "✏️ 👩‍💻 ❤️‍🔥 👍🏽 1️⃣", "café naïve", "日本語", "עברית", "e\u0301",
+])
+def test_given_line_contains_ordinary_unicode_text_then_nothing_is_labeled(text: str) -> None:
+    html = render(parse(_HEADER + f"+{text}\n".encode()))
+    assert f"+{text}" in _visible_text(html)
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    (b"a\r\n", b"a\n"),
+    (b"\tx\n", b"    x\n"),
+    (b"a  \n", b"a\n"),
+    ("\u00e9\n".encode(), "e\u0301\n".encode()),
+    ("\u212b\n".encode(), "\u00c5\n".encode()),
+    ("\uac00\n".encode(), "\u1100\u1161\n".encode()),
+    ("✏️\n".encode(), "✏\n".encode()),
+    (b"\xe9\n", b"\xe8\n"),
+])
+def test_given_line_changed_in_a_way_that_is_hard_to_see_then_old_and_new_lines_look_different(old: bytes, new: bytes) -> None:
+    for (a, b) in ((old, new), (new, old)):
+        html = render(parse(_HEADER + b"-" + a + b"+" + b))
+        (old_text, new_text) = [_normalize(t[1:]) for t in _changed_rows(html)]
+        assert old_text != new_text
+
+
+def test_given_all_lines_end_with_crlf_then_line_endings_are_not_labeled() -> None:
+    html = render(parse(_HEADER.replace(b" ok\n", b" ok\r\n") + b"-a\r\n+b\r\n+c\n\\ No newline at end of file\n"))
+    assert "[CR]" not in _visible_text(html)
+
+
+def test_given_one_line_ends_with_crlf_then_its_line_ending_is_labeled() -> None:
+    html = render(parse(_HEADER + b"+a\r\n"))
+    assert "+a[CR]" in _visible_text(html)
+
+
+def test_given_lines_differ_in_any_bytes_then_they_look_different() -> None:
+    rnd = random.Random(0)
+    alphabet = [
+        b"a", b"e", b" ", b"  ", b"\t", b"\r", b"\0", b"\xe9", b"\xe8", b"[NUL]", b"<",
+        *(c.encode() for c in "\u0301\u00e9\u200b\u200d\ufe0f\u202e\u212b\u00c5\u1100\u1161\uac00✏👩💻\ufffd"),
+    ]
+    for _ in range(5000):
+        old = b"".join(rnd.choices(alphabet, k=rnd.randint(1, 4)))
+        new = b"".join(rnd.choices(alphabet, k=rnd.randint(1, 4)))
+        if old == new:
+            continue
+        html = "".join(_render_changed_rows(old, new))
+        (old_text, new_text) = [_normalize(t[1:]) for t in _changed_rows(html)]
+        assert old_text != new_text, (old, new)
+
+
 # === Test: File Modes ===
 
 def test_given_file_made_executable_then_mode_change_is_shown(repo: Path) -> None:
@@ -170,6 +269,32 @@ def test_given_unrecognized_line_in_hunk_then_it_and_later_lines_are_shown_as_un
 
 
 # === Utility ===
+
+def _render_changed_rows(old: bytes, new: bytes) -> list[str]:
+    (file_diff,) = parse(_HEADER + b"-" + old + b"\n+" + new + b"\n")
+    return [_render_file(file_diff, 0, FileStats.of(file_diff), 2)]
+
+
+def _changed_rows(html: str) -> list[str]:
+    """Returns the visible text of each added or removed line."""
+    return [
+        _visible_text(cell, "\ue000{}\ue000") for cell in
+        re.findall(r'<tr class="line-(?:added|removed)">.*?<td class="content">(.*?)</td>', html, re.DOTALL)
+    ]
+
+
+def _visible_text(html: str, label_format: str = "[{}]") -> str:
+    """Approximates the text visible to a user, including labels."""
+    html = re.sub(r'<span class="hidden-char" data-label="([^"]*)"[^>]*>', lambda m: label_format.format(m.group(1)), html)
+    html = re.sub(r'<span class="trailing-ws">( *)</span>', lambda m: "·" * len(m.group(1)), html)
+    return unescape(re.sub(r"<[^>]*>", "", html))
+
+
+def _normalize(text: str) -> str:
+    """Makes text equal if it would look equal."""
+    text = re.sub("[\u200d\ufe0f]", "", text)
+    return unicodedata.normalize("NFC", text).rstrip(" ")
+
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Iterator[Path]:

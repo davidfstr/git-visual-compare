@@ -530,6 +530,20 @@ tr.line-noeol td {
   background: var(--trailing-ws-bg);
 }
 
+/* Label for a character that would otherwise be invisible or misleading.
+   Is a pseudo-element so that it is excluded from Find and clipboard copies. */
+.hidden-char::before {
+  content: attr(data-label);
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
 /* Find highlights */
 mark.find-match {
   background: var(--find-highlight);

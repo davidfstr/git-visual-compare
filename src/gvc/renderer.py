@@ -3,13 +3,16 @@
 from dataclasses import dataclass
 from functools import cache
 from gvc.diff_parser import LargeDiffInfo
+from gvc.hidden_chars import (
+    appearance, describe, label_hidden_chars, to_copyable,
+)
 import html
 import importlib.resources
 from typing import assert_never, TYPE_CHECKING
 
 
 if TYPE_CHECKING:
-    from gvc.diff_parser import FileDiff
+    from gvc.diff_parser import FileDiff, Hunk, LineDiff
 
 
 # ------------------------------------------------------------------------------
@@ -242,7 +245,7 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
         parts.append(
             '<p class="file-note">⚠️ gvc does not understand this part of the diff. '
             'Showing it exactly as output by git:</p>'
-            f'<pre class="unrecognized-lines">{_e("\n".join(fd.unrecognized_lines))}</pre>'
+            f'<pre class="unrecognized-lines">{"\n".join(_e(line) for line in fd.unrecognized_lines)}</pre>'
         )
 
     if fd.status == "binary":
@@ -256,6 +259,7 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
         msg = "Empty file" if fd.status in ("added", "deleted") else "No changes"
         parts.append(f'<p style="padding:6px 12px;color:var(--hunk-fg)">{msg}</p>')
     else:
+        show_cr = _has_mixed_line_endings(fd)
         parts.append('<table class="diff-table"><tbody>')
         for hunk in fd.hunks:
             # Hunk seam row
@@ -266,7 +270,8 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
                 f'<td class="content"><span class="line-marker"> </span>{_e(hunk.header)}</td>'
                 '</tr>'
             )
-            for line in hunk.lines:
+            lookalikes = _lookalike_lines(hunk)
+            for (line_idx, line) in enumerate(hunk.lines):
                 if line.kind == "added":
                     row_class = "line-added"
                     marker = "+"
@@ -288,7 +293,10 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
                 else:
                     assert_never(line.kind)
 
-                content_html = _render_content(line.text, line.trailing_ws)
+                content_html = _render_content(
+                    line.text, line.trailing_ws, reveal=line_idx in lookalikes)
+                if line.has_cr and (show_cr or _lacks_newline(hunk, line_idx)):
+                    content_html += _e("\r")
                 parts.append(
                     f'<tr class="{row_class}">'
                     f'<td class="ln-old" data-ln="{_lineno(line.old_lineno)}"></td>'
@@ -300,6 +308,59 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
 
     parts.append('</details>')
     return "".join(parts)
+
+
+def _has_mixed_line_endings(fd: FileDiff) -> bool:
+    """Whether only some of the lines shown for a file end with CRLF."""
+    return len({
+        line.has_cr
+        for hunk in fd.hunks
+        for (i, line) in enumerate(hunk.lines)
+        if line.kind != "noeol" and not _lacks_newline(hunk, i)
+    }) > 1
+
+
+def _lacks_newline(hunk: Hunk, line_idx: int) -> bool:
+    next_lines = hunk.lines[line_idx + 1 : line_idx + 2]
+    return len(next_lines) == 1 and next_lines[0].kind == "noeol"
+
+
+def _lookalike_lines(hunk: Hunk) -> set[int]:
+    """
+    Return the indexes of removed and added lines which would look the same as
+    each other despite being different.
+    """
+    lookalikes: set[int] = set()
+    # Compare the lines in each run of removed and added lines
+    removed: list[int] = []
+    added: list[int] = []
+    def end_run() -> None:
+        if removed and added:
+            (removed_texts, added_texts) = (
+                _texts_by_appearance(hunk.lines, idxs) for idxs in (removed, added)
+            )
+            for idx in removed + added:
+                key = appearance(hunk.lines[idx].text, _TAB_SIZE)
+                if key in removed_texts and key in added_texts and removed_texts[key] != added_texts[key]:
+                    lookalikes.add(idx)
+        removed.clear()
+        added.clear()
+    for (i, line) in enumerate(hunk.lines):
+        if line.kind == "removed":
+            removed.append(i)
+        elif line.kind == "added":
+            added.append(i)
+        elif line.kind == "context":
+            end_run()
+    end_run()
+    return lookalikes
+
+
+def _texts_by_appearance(lines: list[LineDiff], idxs: list[int]) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = {}
+    for i in idxs:
+        result.setdefault(appearance(lines[i].text, _TAB_SIZE), set()).add(lines[i].text)
+    return result
 
 
 def _mode_message(fd: FileDiff) -> str | None:
@@ -347,34 +408,53 @@ def _load_asset(name: str) -> str:
 # ------------------------------------------------------------------------------
 # Utility: HTML
 
-def _e(text: str) -> str:
-    """HTML-escape a string."""
-    return html.escape(text, quote=False)
+def _e(text: str, *, reveal: bool = False) -> str:
+    """HTML-escape a string, labeling any hidden characters."""
+    # NOTE: Labels contain only ASCII markup so must be added after escaping
+    return label_hidden_chars(html.escape(text, quote=False), _render_hidden_char, reveal=reveal)
+
+
+def _render_hidden_char(char: str, label: str) -> str:
+    # NOTE: The label is rendered with a CSS pseudo-element,
+    #       and diff.js replaces it with the original character when copied
+    return (
+        f'<span class="hidden-char" data-label="{label}" '
+        f'data-code="{ord(to_copyable(char))}" title="{describe(char)}"></span>'
+    )
 
 
 def _e_attr(text: str) -> str:
-    """HTML-escape a string for use inside a quoted attribute value."""
-    return html.escape(text, quote=True)
+    """
+    HTML-escape a string for use inside a quoted attribute value,
+    labeling any hidden characters.
+    """
+    return label_hidden_chars(html.escape(text, quote=True), lambda _, label: f"[{label}]")
 
 
 def _lineno(n: int | None) -> str:
     return str(n) if n is not None else ""
 
 
-def _render_content(text: str, trailing_ws: bool) -> str:
+def _render_content(text: str, trailing_ws: bool, *, reveal: bool = False) -> str:
     """
     Return HTML for a content cell: escape, expand tabs, optionally
     wrap trailing whitespace in a highlight span.
+
+    If reveal then label tabs and other characters that make lines that differ
+    look the same.
     """
-    expanded = _expand_tabs(text)
-    if trailing_ws:
+    expanded = text if reveal else _expand_tabs(text)
+    if trailing_ws or reveal:
         stripped = expanded.rstrip(" ")
         ws = expanded[len(stripped):]
-        return _e(stripped) + f'<span class="trailing-ws">{_e(ws)}</span>'
+        return _e(stripped, reveal=reveal) + f'<span class="trailing-ws">{_e(ws)}</span>'
     return _e(expanded)
 
 
-def _expand_tabs(text: str, tabsize: int = 4) -> str:
+_TAB_SIZE = 4
+
+
+def _expand_tabs(text: str, tabsize: int = _TAB_SIZE) -> str:
     """Expand tabs to spaces (4-column per macOS convention)."""
     return text.expandtabs(tabsize)
 

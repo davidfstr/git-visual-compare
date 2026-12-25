@@ -453,6 +453,12 @@ function _buildClipboardText(/** @type {Selection} */ selection) {
     const range = selection.getRangeAt(0);
     const fragment = range.cloneContents();
 
+    // Copy the original character rather than its label
+    fragment.querySelectorAll(".hidden-char").forEach((span) => {
+        if (!(span instanceof HTMLElement)) { throw new Error("Expected HTMLElement"); }
+        span.textContent = String.fromCodePoint(Number(span.dataset.code));
+    });
+
     const rows = Array.from(fragment.querySelectorAll("tr"));
     if (rows.length > 0) {
         // Multi-row selection: join each row's text with newlines.

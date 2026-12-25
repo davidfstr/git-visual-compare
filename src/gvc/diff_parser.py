@@ -32,7 +32,9 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
     reported in FileDiff.unrecognized_lines. Never skip such a line silently.
     See doc/SECURITY_MODEL.md.
     """
-    text = diff_bytes.decode("utf-8", errors="replace")
+    # NOTE: Preserves the value of any invalid bytes, as surrogate characters.
+    #       The renderer must label them because they are not encodable.
+    text = diff_bytes.decode("utf-8", errors="surrogateescape")
     lines = text.split("\n")
     if lines[-1] == "":
         lines.pop()
@@ -43,9 +45,10 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
     old_lineno = 0
     new_lineno = 0
 
-    for line in lines:
-        # Ignore the \r of a CRLF line ending
-        line = line.removesuffix("\r")
+    for raw_line in lines:
+        # Separate the \r of a CRLF line ending
+        line = raw_line.removesuffix("\r")
+        has_cr = line != raw_line
 
         # New file diff header
         m = _DIFF_HEADER.match(line)
@@ -61,7 +64,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
         if m:
             path = _unquote_path(m.group(1))
             current = FileDiff(status="unrecognized", old_path=path, new_path=path)
-            current.unrecognized_lines.append(line)
+            current.unrecognized_lines.append(raw_line)
             file_diffs.append(current)
             current_hunk = None
             continue
@@ -71,7 +74,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
             current = _new_unrecognized_section()
             file_diffs.append(current)
         if current.status == "unrecognized":
-            current.unrecognized_lines.append(line)
+            current.unrecognized_lines.append(raw_line)
             continue
 
         # Hunk header
@@ -86,7 +89,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
         # Extended header lines, between diff header and first hunk
         if current_hunk is None:
             if not _parse_extended_header(line, current):
-                current.unrecognized_lines.append(line)
+                current.unrecognized_lines.append(raw_line)
             continue
 
         # Content lines
@@ -99,6 +102,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
                 new_lineno=new_lineno,
                 text=content,
                 trailing_ws=trailing,
+                has_cr=has_cr,
             ))
             new_lineno += 1
         elif line.startswith("-"):
@@ -107,6 +111,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
                 old_lineno=old_lineno,
                 new_lineno=None,
                 text=line[1:],
+                has_cr=has_cr,
             ))
             old_lineno += 1
         elif line.startswith(" ") or line == "":
@@ -117,6 +122,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
                 old_lineno=old_lineno,
                 new_lineno=new_lineno,
                 text=line[1:],
+                has_cr=has_cr,
             ))
             old_lineno += 1
             new_lineno += 1
@@ -129,7 +135,7 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
             # The hunk ended without a new diff header,
             # so what follows doesn't belong to the current file
             current = _new_unrecognized_section()
-            current.unrecognized_lines.append(line)
+            current.unrecognized_lines.append(raw_line)
             file_diffs.append(current)
             current_hunk = None
 
@@ -219,25 +225,19 @@ def _strip_prefixes(old: str, new: str) -> tuple[str, str]:
     Strip git's path prefixes, which are normally a/ and b/, but are swapped
     by -R, are other letters if diff.mnemonicPrefix=true, and may be absent.
     """
-    # Locate path inside quotes, if still quoted
-    (old_quote, old_rest) = ('"', old[1:]) if old.startswith('"') else ("", old)
-    (new_quote, new_rest) = ('"', new[1:]) if new.startswith('"') else ("", new)
     if (
-        _PATH_PREFIX.match(old_rest) and
-        _PATH_PREFIX.match(new_rest) and
+        _PATH_PREFIX.match(old) and
+        _PATH_PREFIX.match(new) and
         # If equal then is a directory with a 1-letter name, not a prefix
-        old_rest[0] != new_rest[0]
+        old[0] != new[0]
     ):
-        return (old_quote + old_rest[2:], new_quote + new_rest[2:])
+        return (old[2:], new[2:])
     return (old, new)
 
 
 def _unquote_path(path: str) -> str:
     """
     Decode a path that git may have quoted, such as "caf\\303\\251.py".
-
-    A path containing unprintable characters is left quoted,
-    because such characters could disguise the path.
     """
     if not (len(path) >= 2 and path.startswith('"') and path.endswith('"')):
         return path
@@ -247,11 +247,8 @@ def _unquote_path(path: str) -> str:
         if len(code) == 3:
             return bytes([int(code, 8) & 0xFF])
         return _ESCAPED_CHARS.get(code, m.group(0))
-    try:
-        unquoted = _ESCAPE.sub(unescape, path[1:-1].encode("utf-8")).decode("utf-8")
-    except UnicodeDecodeError:
-        return path
-    return unquoted if unquoted.isprintable() else path
+    quoted_bytes = path[1:-1].encode("utf-8", errors="surrogateescape")
+    return _ESCAPE.sub(unescape, quoted_bytes).decode("utf-8", errors="surrogateescape")
 
 
 # ------------------------------------------------------------------------------
@@ -267,6 +264,7 @@ class LineDiff:
     new_lineno: int | None  # None for removed lines and hunk headers
     text: str  # raw content, leading +/-/space stripped for content lines
     trailing_ws: bool = False  # True only for added lines with trailing whitespace
+    has_cr: bool = False  # True if line ended with \r, which is not part of text
 
 
 @dataclass

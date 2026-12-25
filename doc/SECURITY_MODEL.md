@@ -50,6 +50,10 @@ In priority order:
   it does not understand in `FileDiff.unrecognized_lines`, which is shown.
 - **Split the diff only on `\n`.** `str.splitlines()` also splits on `\r`, form
   feed, U+2028 and others, which lets one line masquerade as several.
+- **Different bytes must look different.** Characters that would be invisible
+  or misleading are shown as labels, by `hidden_chars.py`. `_e()` and
+  `_e_attr()` do so automatically. Copying text copies the original characters,
+  including hidden ones.
 - **Escape everything from the diff** when rendering HTML, using `_e()` or
   `_e_attr()`. JavaScript in a diff window can call into Python through
   pywebview, so HTML injection may be as serious as running code.
@@ -63,10 +67,11 @@ In priority order:
   from the repository being reviewed.
 - The rendered page has no Content Security Policy, so escaping is the only
   defense against HTML injection.
-- Bidirectional and zero-width characters in file contents are not highlighted,
-  so code may read differently than it runs
-  ([Trojan Source](https://trojansource.codes/)).
-- A `\r` at the end of a line is not shown, so a change of only line endings
-  appears as identical removed and added lines.
+- Letters that look alike, such as Latin `a` and Cyrillic `а`, are not labeled.
+- Hebrew, Arabic, and other right-to-left letters can visually reorder nearby
+  text, even without the bidirectional control characters that are labeled.
+- When every line shown for a file ends with CRLF, that is not indicated.
+- Tabs are labeled only when a line would otherwise look unchanged.
+  Unlabeled tabs are copied as spaces.
 - Files that git reports as binary, which a contributor can cause using
   `.gitattributes`, show only "Binary file differs".

@@ -9,6 +9,10 @@ Release Notes
       It could be used to hide malicious code from a reviewer.
     * Changes to files whose names contain non-ASCII or other special characters
       are no longer missing or shown under a different file
+    * Characters that are invisible or misleading, such as zero-width characters
+      and bidirectional controls, are now shown as labels
+    * Lines that differ only in line endings, tabs, trailing spaces, or
+      invalid UTF-8 no longer look identical
     * Changes to file modes, such as making a file executable, are now shown
     * Any `git diff` output that gvc does not understand, such as the diff of a
       merge conflict, is now shown as is, rather than as "No changes"

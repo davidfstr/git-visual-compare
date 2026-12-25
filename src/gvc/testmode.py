@@ -168,12 +168,19 @@ def _handle_request(conn: socket.socket, api: AppApi) -> None:
                 else:
                     result = {"ok": None}
         elif method == "select_menuitem":
+            window_id = req.get("window_id")
             shortcut = req.get("shortcut")
-            if not isinstance(shortcut, str):
+            window = next(
+                (w for w in api.open_windows() if w.uid == window_id),
+                None,
+            )
+            if window is None:
+                result = {"error": f"no window: {window_id!r}"}
+            elif not isinstance(shortcut, str):
                 result = {"error": "shortcut must be str"}
             else:
                 try:
-                    _select_menuitem_for_shortcut(shortcut)
+                    _select_menuitem_for_shortcut(window, shortcut)
                 except Exception as e:
                     result = {"error": str(e)}
                 else:
@@ -255,11 +262,36 @@ _RELEVANT_MODIFIER_BITS: int = (
 )
 
 
-def _select_menuitem_for_shortcut(shortcut: str) -> None:
-    """Find and trigger the menu item matching `shortcut` (e.g. "Meta+f")."""
+# Title of the window that the menu item being triggered should act on
+# if there is no key window. Only accessed on the main thread.
+_fallback_key_window_title: str | None = None
+
+
+def fallback_key_window_title() -> str | None:
+    """
+    Returns the title of the window that a menu item should act on
+    if there is no key window, or None if no menu item is being triggered
+    by a test.
+
+    Only the active app has a key window, and macOS allows only one active app
+    at a time. So when tests run in parallel, the gvc being tested often has
+    no key window.
+
+    Must be called on the main thread.
+    """
+    return _fallback_key_window_title
+
+
+def _select_menuitem_for_shortcut(window: webview.Window, shortcut: str) -> None:
+    """
+    Find and trigger the menu item matching `shortcut` (e.g. "Meta+f").
+
+    The menu item acts on the key window, or on `window` if there is none.
+    """
     key_char, modifier_mask = _parse_shortcut(shortcut)
 
     def _trigger() -> None:
+        global _fallback_key_window_title
         app = AppKit.NSApplication.sharedApplication()
         main_menu = app.mainMenu()
         if main_menu is None:
@@ -270,7 +302,11 @@ def _select_menuitem_for_shortcut(shortcut: str) -> None:
                 f"No menu item for shortcut={shortcut!r} "
                 f"(key={key_char!r} mask={modifier_mask:#010x})"
             )
-        app.sendAction_to_from_(item.action(), item.target(), item)
+        _fallback_key_window_title = window.title
+        try:
+            app.sendAction_to_from_(item.action(), item.target(), item)
+        finally:
+            _fallback_key_window_title = None
 
     _run_on_main_thread(_trigger, timeout=5.0)
 

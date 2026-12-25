@@ -76,17 +76,20 @@ class TestClient:
             )
         return result["ok"]
 
-    def select_menuitem(self, shortcut: str) -> None:
+    def select_menuitem(self, window_id: str, shortcut: str) -> None:
         """
         Finds and triggers the menu item whose key equivalent matches `shortcut`
         (e.g. "Meta+f", "Shift+Meta+g").
 
+        The menu item acts on the key window, or on window `window_id`
+        if there is no key window because a different app is active.
+
         Uses the same modifier-name format as PlaywrightKit's press() / pressKey.
 
         Raises:
-        * RuntimeError -- if no matching menu item is found
+        * RuntimeError -- if no matching window or menu item is found
         """
-        result = self._call("select_menuitem", shortcut=shortcut)
+        result = self._call("select_menuitem", window_id=window_id, shortcut=shortcut)
         if isinstance(result, dict) and "error" in result:
             raise RuntimeError(str(result["error"]))
 

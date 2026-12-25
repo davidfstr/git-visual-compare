@@ -186,7 +186,7 @@ def test_when_command_f_pressed_then_find_bar_appears(
     if method == "press_key":
         page.press("Meta+f")
     elif method == "select_menuitem":
-        gvc_app.select_menuitem("Meta+f")
+        gvc_app.select_menuitem(window, "Meta+f")
     else:
         assert_never(method)
 
@@ -270,16 +270,25 @@ def _assert_find_step_advances(
     if method == "press_key":
         page.press(key)
     elif method == "select_menuitem":
-        gvc_app.select_menuitem(key)
+        gvc_app.select_menuitem(window, key)
     else:
         assert_never(method)
 
+    # NOTE: Menu items run their JS asynchronously, so must wait for the step
+    expected = (initial_idx + direction) % count
+    _wait_for_current_mark_index(page, expected)
+
     # The newly current mark must be in the viewport (the scroll-into-view contract)
     expect(page.locator("mark.find-current")).to_be_in_viewport()
-    new_idx = _current_mark_index(page)
-    expected = (initial_idx + direction) % count
-    assert new_idx == expected, \
-        f"expected current mark index {expected} after {key!r}, got {new_idx}"
+
+
+def _wait_for_current_mark_index(page: Page, expected: int, timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while (actual := _current_mark_index(page)) != expected:
+        if time.monotonic() > deadline:
+            pytest.fail(
+                f"Expected current mark index {expected} within {timeout}s, got {actual}")
+        time.sleep(0.05)
 
 
 def _current_mark_index(page: Page) -> int:

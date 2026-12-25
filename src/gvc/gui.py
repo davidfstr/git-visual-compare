@@ -410,7 +410,12 @@ def _key_window_title() -> str | None:
     Must be called on the main thread.
     """
     kw = AppKit.NSApp.keyWindow()
-    return str(kw.title()) if kw is not None else None
+    if kw is not None:
+        return str(kw.title())
+    if os.environ.get("GVC_TEST_MODE"):
+        from gvc import testmode
+        return testmode.fallback_key_window_title()
+    return None
 
 
 def _run_js_in_window_titled(api: AppApi, title: str, js: str) -> None:

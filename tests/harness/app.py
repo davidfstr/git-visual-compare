@@ -125,12 +125,15 @@ class GvcApp:
         """
         self._client.set_appearance(window.id, appearance)
 
-    def select_menuitem(self, shortcut: str) -> None:
+    def select_menuitem(self, window: WindowInfo, shortcut: str) -> None:
         """
         Finds and triggers the menu item whose key equivalent matches `shortcut`
         (e.g. "Meta+f"). Same modifier-name format as page.press().
+
+        The menu item acts on the key window, or on `window` if there is
+        no key window because a different app is active.
         """
-        self._client.select_menuitem(shortcut)
+        self._client.select_menuitem(window.id, shortcut)
 
     def show_about_panel_and_list_texts(self) -> list[str]:
         """Opens About via the app menu and returns visible text in the About panel."""

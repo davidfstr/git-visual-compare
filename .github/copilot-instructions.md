@@ -47,7 +47,7 @@ poetry run gvc [git-diff-args...]
 poetry run pytest
 
 # Run tests in parallel (faster)
-poetry run pytest -n auto || poetry run pytest --last-failed
+poetry run pytest -n auto
 ```
 
 ## Typecheck

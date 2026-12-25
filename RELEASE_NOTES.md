@@ -16,6 +16,8 @@ Release Notes
     * Changes to file modes, such as making a file executable, are now shown
     * Any `git diff` output that gvc does not understand, such as the diff of a
       merge conflict, is now shown as is, rather than as "No changes"
+    * When the `GVC_NO_STUB_APP` environment variable is set,
+      the GUI no longer imports Python modules from the repository being reviewed
     * Document gvc's [security model](doc/SECURITY_MODEL.md)
 
 * Bug fixes

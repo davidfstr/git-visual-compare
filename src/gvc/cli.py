@@ -89,7 +89,11 @@ def main() -> None:
             # NOTE: Because the GUI lacks an enclosing .app when launched in
             #       this way, its Dock icon will NOT say "gvc"
             subprocess.Popen(
-                [sys.executable, "-m", "gvc.gui", str(request_filepath)],
+                # NOTE: -P and -E prevent importing modules from the current directory,
+                #       which is usually the (untrusted) repository being reviewed.
+                #       -E ignores PYTHONPATH, where an empty entry means
+                #       the current directory.
+                [sys.executable, "-P", "-E", "-m", "gvc.gui", str(request_filepath)],
                 start_new_session=True,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,

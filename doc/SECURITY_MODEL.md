@@ -58,13 +58,12 @@ In priority order:
   `_e_attr()`. JavaScript in a diff window can call into Python through
   pywebview, so HTML injection may be as serious as running code.
 - **Don't import code from the current directory.** It is usually the
-  repository being reviewed.
+  repository being reviewed. Pass `-P -E` when launching `python -m`.
+  `-P` alone is not enough, because an empty entry in `PYTHONPATH`, such as from
+  a leading or trailing colon, also means the current directory.
 
 ## Known limitations
 
-- When `GVC_NO_STUB_APP` is set, which only tests are expected to do, the GUI is
-  launched using `python -m` from the current directory, which can import code
-  from the repository being reviewed.
 - The rendered page has no Content Security Policy, so escaping is the only
   defense against HTML injection.
 - Letters that look alike, such as Latin `a` and Cyrillic `а`, are not labeled.
@@ -75,3 +74,7 @@ In priority order:
   Unlabeled tabs are copied as spaces.
 - Files that git reports as binary, which a contributor can cause using
   `.gitattributes`, show only "Binary file differs".
+- If the user's `PYTHONPATH` contains an empty or relative entry, running `gvc`
+  can run code from the repository being reviewed. gvc protects the GUI process
+  that it launches, but not the initial CLI process, because Python reads
+  `PYTHONPATH` before any of gvc's code runs.

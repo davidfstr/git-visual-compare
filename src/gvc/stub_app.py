@@ -154,8 +154,9 @@ def _generate(app_path: Path) -> None:
         plistlib.dump(info, f)
 
     exe_path = macos_dir / _BUNDLE_NAME
+    # NOTE: -P and -E prevent importing modules from the current directory
     exe_path.write_text(
-        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -m gvc \"$@\"\n",
+        f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -P -E -m gvc \"$@\"\n",
         encoding="utf-8",
     )
     exe_path.chmod(exe_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)

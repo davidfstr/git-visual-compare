@@ -1,7 +1,7 @@
 Release Notes
 -------------
 
-### main
+### v1.4.0 (December 25, 2026)
 
 * Workflow improvements
     * Each file now shows the relative size of its change,

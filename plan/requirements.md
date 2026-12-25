@@ -39,6 +39,7 @@ gvc -U20 HEAD~1 HEAD # 20 lines of context
 
 | Option | Description |
 |--------|-------------|
+| `--version` | Print the gvc version and exit. Only recognized as the sole argument. |
 | `-w` | Ignore whitespace (passed to `git diff`) |
 | `-U<n>` | Context lines (passed to `git diff`, git default of 3 if omitted) |
 | `--cached` / `--staged` | Diff staged changes |

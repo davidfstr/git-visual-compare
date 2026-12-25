@@ -25,6 +25,9 @@ Release Notes
       are no longer missing from the diff
     * File paths containing double quotes are displayed correctly
 
+* Minor features
+    * `gvc --version` now prints the installed version of gvc
+
 * Development improvements
     * Development sandbox is significantly more concise,
       relying on build-in rules from Agent Safehouse 0.14+ where possible

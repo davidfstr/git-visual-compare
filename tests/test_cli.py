@@ -1,5 +1,9 @@
 """Tests that usage of the "gvc" command line utility behaves correctly."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+import gvc
+import gvc.cli
 from harness.app import GvcApp
 from harness.diff_fixture import DiffFixture
 from harness.sandbox import GvcSandbox
@@ -20,24 +24,55 @@ _IN_SEATBELT_SANDBOX = (
 )
 
 
+# === Test: Version ===
+
+def test_when_run_with_version_option_then_prints_version_and_exits_without_running_git_diff(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with (
+        patch.object(sys, "argv", ["gvc", "--version"]),
+        patch("gvc.cli.subprocess.run") as run,
+        patch("gvc.cli.subprocess.Popen") as popen,
+    ):
+        gvc.cli.main()
+
+    assert capsys.readouterr().out == f"gvc {gvc.__version__}\n"
+    run.assert_not_called()
+    popen.assert_not_called()
+
+
+def test_when_run_with_version_option_on_non_macos_then_prints_version(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with _non_macos_simulated(), patch.object(sys, "argv", ["gvc", "--version"]):
+        import gvc.cli
+        gvc.cli.main()
+
+    assert capsys.readouterr().out == f"gvc {gvc.__version__}\n"
+
+
+def test_given_version_is_a_file_path_when_run_then_passes_it_to_git_diff() -> None:
+    # Command: gvc -- --version
+    with (
+        patch.object(sys, "argv", ["gvc", "--", "--version"]),
+        patch("gvc.cli.subprocess.run") as run,
+        pytest.raises(SystemExit) as exc_info,
+    ):
+        # Simulate failure of git, so that no GUI is launched
+        run.return_value.returncode = 129
+        run.return_value.stderr = b""
+        gvc.cli.main()
+
+    assert exc_info.value.code == 129
+    assert run.call_args.args[0] == ["git", "diff", "--find-renames", "--", "--version"]
+
+
 # === Test: Application: Lifecycle ===
 
 def test_when_run_on_non_macos_then_exits_with_message() -> None:
-    # Pop gvc.cli so it re-imports fresh inside the patched context.
-    # This ensures top-level pyobjc imports (absent on non-macOS) are also simulated.
-    saved = sys.modules.pop("gvc.cli", None)
-    try:
-        with (
-            patch.object(sys, "platform", "win32"),
-            patch.dict(sys.modules, {"AppKit": None, "Foundation": None}),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            import gvc.cli
-            gvc.cli.main()
-    finally:
-        sys.modules.pop("gvc.cli", None)
-        if saved is not None:
-            sys.modules["gvc.cli"] = saved
+    with _non_macos_simulated(), pytest.raises(SystemExit) as exc_info:
+        import gvc.cli
+        gvc.cli.main()
 
     assert exc_info.value.code == "gvc: requires macOS."
 
@@ -145,3 +180,27 @@ def test_can_show_diff_ignoring_whitespace() -> None:
 def test_can_show_diff_with_additional_context_lines() -> None:
     # Command: gvc -U20 HEAD~1 HEAD
     pass
+
+
+# === Utility ===
+
+@contextmanager
+def _non_macos_simulated() -> Iterator[None]:
+    """
+    Context in which the current platform appears to not be macOS.
+
+    Callers must import gvc.cli inside this context.
+    """
+    # Pop gvc.cli so it re-imports fresh inside the patched context.
+    # This ensures top-level pyobjc imports (absent on non-macOS) are also simulated.
+    saved = sys.modules.pop("gvc.cli", None)
+    try:
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.dict(sys.modules, {"AppKit": None, "Foundation": None}),
+        ):
+            yield
+    finally:
+        sys.modules.pop("gvc.cli", None)
+        if saved is not None:
+            sys.modules["gvc.cli"] = saved

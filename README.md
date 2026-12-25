@@ -54,6 +54,8 @@ gvc -U20 HEAD~1 HEAD             # 20 lines of context
 
 Each invocation opens a new window. The CLI returns immediately - your terminal is not blocked.
 
+To see which version of gvc is installed, run `gvc --version`.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

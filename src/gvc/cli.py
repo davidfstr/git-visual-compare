@@ -20,14 +20,20 @@ import time
 # Main
 
 def main() -> None:
+    args = sys.argv[1:]
+
+    if args == ["--version"]:
+        from gvc import __version__
+        print(f"gvc {__version__}")
+        return
+
+    # Ensure running on macOS, for any command other than a --version check
     if sys.platform != "darwin":
         sys.exit("gvc: requires macOS.")
 
-    args = sys.argv[1:]
-
     # If invoked as `--gui-server <request_file>` by another gvc process,
     # act as the persistent GUI server instead of as the CLI.
-    if args and args[0] == "--gui-server":
+    if len(args) >= 1 and args[0] == "--gui-server":
         from gvc.gui import main as gui_main
         sys.argv = [sys.argv[0]] + args[1:]
         gui_main()

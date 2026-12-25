@@ -7,9 +7,16 @@ To release a new version of gvc:
 
 2. Verify that CI passes
 
-3. Build and publish to PyPI
+3. Tag the release commit, and push the tag
 
 ```
-poetry build
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+4. Build and publish to PyPI
+
+```
+poetry build --clean
 poetry publish
 ```

@@ -16,6 +16,13 @@ import sys
 import time
 
 
+GIT_DIFF_COMMAND = [
+    "git", "diff", "--find-renames",
+    # Override git config that would alter the format of the diff
+    "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+]
+
+
 # ------------------------------------------------------------------------------
 # Main
 
@@ -39,7 +46,7 @@ def main() -> None:
         gui_main()
         return
 
-    cmd = ["git", "diff", "--find-renames"] + args
+    cmd = GIT_DIFF_COMMAND + args
     try:
         result = subprocess.run(cmd, capture_output=True)
     except FileNotFoundError:

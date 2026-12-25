@@ -495,6 +495,19 @@ tr.line-removed td.content { background: var(--removed-bg); }
   font-weight: 600;
 }
 
+.file-note {
+  padding: 6px 12px;
+  color: var(--hunk-fg);
+}
+
+.unrecognized-lines {
+  padding: 0 12px 6px;
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 tr.line-hunk td {
   background: var(--hunk-bg);
   color: var(--hunk-fg);

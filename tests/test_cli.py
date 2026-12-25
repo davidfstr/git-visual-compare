@@ -64,7 +64,7 @@ def test_given_version_is_a_file_path_when_run_then_passes_it_to_git_diff() -> N
         gvc.cli.main()
 
     assert exc_info.value.code == 129
-    assert run.call_args.args[0] == ["git", "diff", "--find-renames", "--", "--version"]
+    assert run.call_args.args[0] == [*gvc.cli.GIT_DIFF_COMMAND, "--", "--version"]
 
 
 # === Test: Application: Lifecycle ===

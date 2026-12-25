@@ -107,7 +107,7 @@ def _diff_header(fd: FileDiff) -> tuple[str, str, str]:
     status_icon, status_label = _STATUS_ICONS.get(
         fd.status,
         (_UNKNOWN_STATUS_ICON, fd.status.capitalize()))
-    if fd.status == "renamed":
+    if fd.status in ("renamed", "copied"):
         file_path = f"{fd.old_path} → {fd.new_path}"
     else:
         file_path = fd.new_path or fd.old_path
@@ -127,10 +127,16 @@ class FileStats:
     added: int
     removed: int
     is_binary: bool = False
+    is_unrecognized: bool = False
 
     @staticmethod
     def of(fd: FileDiff) -> FileStats:
-        return FileStats(fd.added_count, fd.removed_count, fd.status == "binary")
+        return FileStats(
+            fd.added_count,
+            fd.removed_count,
+            is_binary=(fd.status == "binary"),
+            is_unrecognized=(fd.status == "unrecognized"),
+        )
 
     @property
     def total(self) -> int:
@@ -164,8 +170,8 @@ def _render_stats(stats: FileStats, max_total: int, *, show_empty_boxes: bool) -
     If show_empty_boxes then unfilled boxes are shown too, giving a sense of scale
     in places where there are no nearby files to compare with.
     """
-    if stats.is_binary:
-        description = "Binary file"
+    if stats.is_binary or stats.is_unrecognized:
+        description = "Binary file" if stats.is_binary else "Unrecognized"
         total = "–"
         boxes = ""
     else:
@@ -204,7 +210,9 @@ _STATUS_ICONS = {
     "deleted":  ("❌", "Deleted"),
     "modified": ("✏️", "Modified"),
     "renamed":  ("🚚", "Renamed"),
+    "copied":   ("🖇️", "Copied"),  # also considered: 📋, ⧉
     "binary":   ("📄", "Binary"),
+    "unrecognized": ("⚠️", "Unrecognized"),
 }
 _UNKNOWN_STATUS_ICON = "❓"
 
@@ -227,8 +235,23 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
         f'</summary>'
     )
 
+    mode_message = _mode_message(fd)
+    if mode_message is not None:
+        parts.append(f'<p class="file-note">{_e(mode_message)}</p>')
+    if fd.unrecognized_lines:
+        parts.append(
+            '<p class="file-note">⚠️ gvc does not understand this part of the diff. '
+            'Showing it exactly as output by git:</p>'
+            f'<pre class="unrecognized-lines">{_e("\n".join(fd.unrecognized_lines))}</pre>'
+        )
+
     if fd.status == "binary":
         parts.append('<p style="padding:6px 12px;color:var(--hunk-fg)">Binary file differs</p>')
+    elif not fd.hunks and (
+        fd.unrecognized_lines or (mode_message is not None and fd.status == "modified")
+    ):
+        # Already described everything above
+        pass
     elif not fd.hunks:
         msg = "Empty file" if fd.status in ("added", "deleted") else "No changes"
         parts.append(f'<p style="padding:6px 12px;color:var(--hunk-fg)">{msg}</p>')
@@ -277,6 +300,28 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
 
     parts.append('</details>')
     return "".join(parts)
+
+
+def _mode_message(fd: FileDiff) -> str | None:
+    """Describe any file mode that a reviewer should know about."""
+    if fd.old_mode is not None and fd.new_mode is not None:
+        return f"Mode changed: {_describe_mode(fd.old_mode)} → {_describe_mode(fd.new_mode)}"
+    if fd.new_mode is not None and fd.new_mode != _REGULAR_FILE_MODE:
+        return f"New file mode: {_describe_mode(fd.new_mode)}"
+    return None
+
+
+_REGULAR_FILE_MODE = "100644"
+_MODE_DESCRIPTIONS = {
+    "100755": "executable",
+    "120000": "symbolic link",
+    "160000": "submodule",
+}
+
+
+def _describe_mode(mode: str) -> str:
+    description = _MODE_DESCRIPTIONS.get(mode)
+    return f"{mode} ({description})" if description is not None else mode
 
 
 

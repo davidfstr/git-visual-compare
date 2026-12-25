@@ -8,18 +8,34 @@ from typing import Literal
 # ------------------------------------------------------------------------------
 # Parse Diff
 
-_DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
-_RENAME_FROM = re.compile(r"^rename from (.+)$")
-_RENAME_TO = re.compile(r"^rename to (.+)$")
-_HUNK_HEADER = re.compile(r"^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*)$")
+_DIFF_HEADER = re.compile(r"^diff --git (.+)$")
+_COMBINED_DIFF_HEADER = re.compile(r"^diff --(?:cc|combined) (.+)$")
+_RENAME_OR_COPY = re.compile(r"^(rename|copy) (from|to) (.+)$")
+_FILE_MODE = re.compile(r"^(old mode|new mode|new file mode|deleted file mode) (\d+)$")
+_HUNK_HEADER = re.compile(r"^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*)$", re.DOTALL)
 _BINARY = re.compile(r"^Binary files .+ differ$")
-_NO_EOL = r"\ No newline at end of file"
+
+# Lines in a file's header which are safe to not show to the user
+_IGNORED_HEADER_PREFIXES = (
+    "index ", "similarity index ", "dissimilarity index ", "--- ", "+++ ",
+)
+
+_UNRECOGNIZED_PATH = "(unrecognized git output)"
 
 
 def parse(diff_bytes: bytes) -> list[FileDiff]:
-    """Parse unified diff bytes into a list of FileDiff objects."""
+    """
+    Parse unified diff bytes into a list of FileDiff objects.
+
+    Security: The diff may be written by an attacker who wants to hide changes
+    from a reviewer. Therefore any line which is not understood must be
+    reported in FileDiff.unrecognized_lines. Never skip such a line silently.
+    See doc/SECURITY_MODEL.md.
+    """
     text = diff_bytes.decode("utf-8", errors="replace")
-    lines = text.splitlines()
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
 
     file_diffs: list[FileDiff] = []
     current: FileDiff | None = None
@@ -27,69 +43,35 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
     old_lineno = 0
     new_lineno = 0
 
-    i = 0
-    while i < len(lines):
-        line = lines[i]
+    for line in lines:
+        # Ignore the \r of a CRLF line ending
+        line = line.removesuffix("\r")
 
         # New file diff header
         m = _DIFF_HEADER.match(line)
         if m:
-            current = FileDiff(
-                status="modified",
-                old_path=m.group(1),
-                new_path=m.group(2),
-            )
+            (old_path, new_path) = _parse_header_paths(m.group(1))
+            current = FileDiff(status="modified", old_path=old_path, new_path=new_path)
             file_diffs.append(current)
             current_hunk = None
-            i += 1
             continue
 
+        # New combined diff header (from a merge). Its format is not understood.
+        m = _COMBINED_DIFF_HEADER.match(line)
+        if m:
+            path = _unquote_path(m.group(1))
+            current = FileDiff(status="unrecognized", old_path=path, new_path=path)
+            current.unrecognized_lines.append(line)
+            file_diffs.append(current)
+            current_hunk = None
+            continue
+
+        # Output that is not part of any file diff
         if current is None:
-            i += 1
-            continue
-
-        # Rename detection
-        m = _RENAME_FROM.match(line)
-        if m:
-            current.old_path = m.group(1)
-            current.status = "renamed"
-            i += 1
-            continue
-
-        m = _RENAME_TO.match(line)
-        if m:
-            current.new_path = m.group(1)
-            current.status = "renamed"
-            i += 1
-            continue
-
-        # new file / deleted file mode lines
-        if line.startswith("new file mode"):
-            current.status = "added"
-            i += 1
-            continue
-
-        if line.startswith("deleted file mode"):
-            current.status = "deleted"
-            i += 1
-            continue
-
-        # Binary
-        if _BINARY.match(line):
-            current.status = "binary"
-            i += 1
-            continue
-
-        # --- / +++ lines (skip, we already have paths from the header)
-        # NOTE: Inside a hunk, such a line is instead a removed line starting
-        #       with "-- " or an added line starting with "++ ".
-        if current_hunk is None and line.startswith(("--- ", "+++ ")):
-            # But pick up /dev/null to confirm add/delete status
-            if line == "--- /dev/null":
-                current.status = "added"
-            elif line == "+++ /dev/null":
-                current.status = "deleted"
-            i += 1
+            current = _new_unrecognized_section()
+            file_diffs.append(current)
+        if current.status == "unrecognized":
+            current.unrecognized_lines.append(line)
             continue
 
         # Hunk header
@@ -99,20 +81,12 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
             current.hunks.append(current_hunk)
             old_lineno = int(m.group(2))
             new_lineno = int(m.group(4))
-            i += 1
             continue
 
+        # Extended header lines, between diff header and first hunk
         if current_hunk is None:
-            # Between diff header and first hunk (extended header lines)
-            i += 1
-            continue
-
-        # No newline at end of file marker
-        if line == _NO_EOL:
-            current_hunk.lines.append(LineDiff(
-                kind="noeol", old_lineno=None, new_lineno=None, text=line
-            ))
-            i += 1
+            if not _parse_extended_header(line, current):
+                current.unrecognized_lines.append(line)
             continue
 
         # Content lines
@@ -135,7 +109,9 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
                 text=line[1:],
             ))
             old_lineno += 1
-        elif line.startswith(" "):
+        elif line.startswith(" ") or line == "":
+            # NOTE: A blank context line lacks its leading space
+            #       when diff.suppressBlankEmpty=true
             current_hunk.lines.append(LineDiff(
                 kind="context",
                 old_lineno=old_lineno,
@@ -144,12 +120,142 @@ def parse(diff_bytes: bytes) -> list[FileDiff]:
             ))
             old_lineno += 1
             new_lineno += 1
-        # else: unrecognised line in hunk body — skip silently
-
-        i += 1
+        elif line.startswith("\\ "):
+            # No newline at end of file marker
+            current_hunk.lines.append(LineDiff(
+                kind="noeol", old_lineno=None, new_lineno=None, text=line
+            ))
+        else:
+            # The hunk ended without a new diff header,
+            # so what follows doesn't belong to the current file
+            current = _new_unrecognized_section()
+            current.unrecognized_lines.append(line)
+            file_diffs.append(current)
+            current_hunk = None
 
     return file_diffs
 
+
+def _new_unrecognized_section() -> FileDiff:
+    return FileDiff(
+        status="unrecognized",
+        old_path=_UNRECOGNIZED_PATH,
+        new_path=_UNRECOGNIZED_PATH,
+    )
+
+
+def _parse_extended_header(line: str, file_diff: FileDiff) -> bool:
+    """
+    Update file_diff from a line located between its diff header and first hunk.
+    Return False if the line was not recognized.
+    """
+    m = _RENAME_OR_COPY.match(line)
+    if m:
+        file_diff.status = "renamed" if m.group(1) == "rename" else "copied"
+        if m.group(2) == "from":
+            file_diff.old_path = _unquote_path(m.group(3))
+        else:
+            file_diff.new_path = _unquote_path(m.group(3))
+        return True
+
+    m = _FILE_MODE.match(line)
+    if m:
+        (kind, mode) = m.groups()
+        if kind in ("old mode", "deleted file mode"):
+            file_diff.old_mode = mode
+        else:
+            file_diff.new_mode = mode
+        if kind == "new file mode":
+            file_diff.status = "added"
+        elif kind == "deleted file mode":
+            file_diff.status = "deleted"
+        return True
+
+    if _BINARY.match(line):
+        file_diff.status = "binary"
+        return True
+
+    return line.startswith(_IGNORED_HEADER_PREFIXES)
+
+
+# ------------------------------------------------------------------------------
+# Parse Paths
+
+_QUOTED = r'"(?:[^"\\]|\\.)*"'
+_QUOTED_PATH_PAIR = re.compile(rf"^({_QUOTED}|.+) ({_QUOTED})$|^({_QUOTED}) (.+)$")
+_ESCAPE = re.compile(rb'\\([0-7]{3}|.)')
+_ESCAPED_CHARS = {
+    b"a": b"\a", b"b": b"\b", b"f": b"\f", b"n": b"\n", b"r": b"\r",
+    b"t": b"\t", b"v": b"\v", b'"': b'"', b"\\": b"\\",
+}
+_PATH_PREFIX = re.compile(r"^[a-z]/")
+
+
+def _parse_header_paths(paths: str) -> tuple[str, str]:
+    """
+    Parse the "a/<old> b/<new>" part of a "diff --git" line.
+
+    Unquoted paths may contain spaces, making the line ambiguous in general.
+    However the old and new paths are always equal, except in a rename or copy,
+    in which case later "rename" or "copy" lines give the exact paths.
+    """
+    m = _QUOTED_PATH_PAIR.match(paths)
+    if m:
+        old = m.group(1) or m.group(3)
+        new = m.group(2) or m.group(4)
+    else:
+        middle = len(paths) // 2
+        if paths[middle] == " " and len(paths) % 2 == 1:
+            (old, new) = (paths[:middle], paths[middle + 1:])
+        else:
+            # Paths have different lengths. Must be a rename, a copy,
+            # or use custom prefixes. Show something reasonable.
+            (old, _, new) = paths.partition(" ")
+    return _strip_prefixes(_unquote_path(old), _unquote_path(new))
+
+
+def _strip_prefixes(old: str, new: str) -> tuple[str, str]:
+    """
+    Strip git's path prefixes, which are normally a/ and b/, but are swapped
+    by -R, are other letters if diff.mnemonicPrefix=true, and may be absent.
+    """
+    # Locate path inside quotes, if still quoted
+    (old_quote, old_rest) = ('"', old[1:]) if old.startswith('"') else ("", old)
+    (new_quote, new_rest) = ('"', new[1:]) if new.startswith('"') else ("", new)
+    if (
+        _PATH_PREFIX.match(old_rest) and
+        _PATH_PREFIX.match(new_rest) and
+        # If equal then is a directory with a 1-letter name, not a prefix
+        old_rest[0] != new_rest[0]
+    ):
+        return (old_quote + old_rest[2:], new_quote + new_rest[2:])
+    return (old, new)
+
+
+def _unquote_path(path: str) -> str:
+    """
+    Decode a path that git may have quoted, such as "caf\\303\\251.py".
+
+    A path containing unprintable characters is left quoted,
+    because such characters could disguise the path.
+    """
+    if not (len(path) >= 2 and path.startswith('"') and path.endswith('"')):
+        return path
+
+    def unescape(m: re.Match[bytes]) -> bytes:
+        code = m.group(1)
+        if len(code) == 3:
+            return bytes([int(code, 8) & 0xFF])
+        return _ESCAPED_CHARS.get(code, m.group(0))
+    try:
+        unquoted = _ESCAPE.sub(unescape, path[1:-1].encode("utf-8")).decode("utf-8")
+    except UnicodeDecodeError:
+        return path
+    return unquoted if unquoted.isprintable() else path
+
+
+# ------------------------------------------------------------------------------
+# Data Types
 
 LineKind = Literal["context", "added", "removed", "noeol"]
 
@@ -171,10 +277,16 @@ class Hunk:
 
 @dataclass
 class FileDiff:
-    status: Literal["added", "deleted", "modified", "renamed", "binary"]
+    status: Literal[
+        "added", "deleted", "modified", "renamed", "copied", "binary", "unrecognized"
+    ]
     old_path: str
     new_path: str
     hunks: list[Hunk] = field(default_factory=list)
+    old_mode: str | None = None  # only if reported by git
+    new_mode: str | None = None  # only if reported by git
+    # Lines that gvc doesn't understand, which must be shown to the user
+    unrecognized_lines: list[str] = field(default_factory=list)
 
     @property
     def added_count(self) -> int:

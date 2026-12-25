@@ -4,18 +4,18 @@ Release Notes
 ### main
 
 * Workflow improvements
-    * Each file now shows the relative size of its change, in both the
-      file outline and its section header
+    * Each file now shows the relative size of its change,
+      in both the file outline and its section header
 
 * Usability improvements
     * Files marked as Reviewed now appear in gray, in both the file outline
       and their section header, so that files still needing review stand out
-    * Long paths are now shortened at their start, so that filenames
-      remain visible
+    * Long paths are now shortened at their start,
+      so that filenames remain visible
 
 * Performance improvements
-    * First launch of gvc is faster on Apple silicon Macs, because the GUI
-      no longer runs under Rosetta
+    * First launch of gvc is faster on Apple silicon Macs,
+      because the GUI no longer runs under Rosetta
 
 * Branding improvements
     * App icon is cleaner
@@ -30,7 +30,7 @@ Release Notes
 
 * Development improvements
     * Development sandbox is significantly more concise,
-      relying on build-in rules from Agent Safehouse 0.14+ where possible
+      relying on built-in rules from Agent Safehouse 0.14+ where possible
 
 ### v1.3.0 (May 19, 2026)
 

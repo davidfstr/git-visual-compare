@@ -252,14 +252,10 @@ def _render_file(fd: FileDiff, idx: int, stats: FileStats, max_total: int) -> st
 
     if fd.status == "binary":
         parts.append('<p style="padding:6px 12px;color:var(--hunk-fg)">Binary file differs</p>')
-    elif not fd.hunks and (
-        fd.unrecognized_lines or (mode_message is not None and fd.status == "modified")
-    ):
-        # Already described everything above
-        pass
     elif not fd.hunks:
-        msg = "Empty file" if fd.status in ("added", "deleted") else "No changes"
-        parts.append(f'<p style="padding:6px 12px;color:var(--hunk-fg)">{msg}</p>')
+        no_hunks_message = _no_hunks_message(fd)
+        if no_hunks_message is not None:
+            parts.append(f'<p style="padding:6px 12px;color:var(--hunk-fg)">{no_hunks_message}</p>')
     else:
         show_cr = _has_mixed_line_endings(fd)
         parts.append('<table class="diff-table"><tbody>')
@@ -363,6 +359,25 @@ def _texts_by_appearance(lines: list[LineDiff], idxs: list[int]) -> dict[str, se
     for i in idxs:
         result.setdefault(appearance(lines[i].text, _TAB_SIZE), set()).add(lines[i].text)
     return result
+
+
+def _no_hunks_message(fd: FileDiff) -> str | None:
+    """
+    Explain why a file has no hunks,
+    or return None if other notes already describe the file completely.
+    """
+    if fd.unrecognized_lines:
+        return None
+    if fd.content_changed:
+        return "Content changes not shown by git"
+    if fd.status in ("added", "deleted"):
+        return "Empty file"
+    if fd.status in ("renamed", "copied"):
+        return "No content changes"
+    if _mode_message(fd) is not None:
+        return None
+    # NOTE: Not expected in practice. Git named the file but reported nothing about it.
+    return "No changes reported by git"
 
 
 def _mode_message(fd: FileDiff) -> str | None:

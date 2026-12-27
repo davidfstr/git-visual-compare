@@ -235,6 +235,86 @@ def test_given_added_file_is_executable_then_mode_is_shown(repo: Path) -> None:
     assert "New file mode: 100755" in render(_diff(repo, "--cached"))
 
 
+# === Test: Files Without Hunks ===
+
+def test_given_file_renamed_without_other_changes_then_says_no_content_changes(repo: Path) -> None:
+    _git(repo, "mv", "a.txt", "b.txt")
+    assert _notes(_diff(repo, "--cached")) == ["No content changes"]
+
+
+def test_given_file_copied_without_other_changes_then_says_no_content_changes(repo: Path) -> None:
+    (repo / "b.txt").write_text("original\n")
+    _git(repo, "add", "--all")
+    assert _notes(_diff(repo, "--cached", "--find-copies-harder")) == ["No content changes"]
+
+
+def test_given_file_renamed_and_made_executable_then_says_mode_changed_but_not_content(repo: Path) -> None:
+    _git(repo, "mv", "a.txt", "b.txt")
+    (repo / "b.txt").chmod(0o755)
+    _git(repo, "add", "--all")
+    assert _notes(_diff(repo, "--cached")) == [
+        "Mode changed: 100644 → 100755 (executable)", "No content changes",
+    ]
+
+
+def test_given_file_renamed_and_git_omits_its_content_changes_then_says_so(repo: Path) -> None:
+    _commit_many_lines(repo)
+    _git(repo, "mv", "a.txt", "b.txt")
+    (repo / "b.txt").write_text(_MANY_LINES.replace("line 5\n", "line  5\n"))
+    _git(repo, "add", "--all")
+    assert _notes(_diff(repo, "--cached", "-w")) == ["Content changes not shown by git"]
+
+
+def test_given_similarity_is_100_percent_but_git_omits_content_changes_then_says_so(repo: Path) -> None:
+    _commit_many_lines(repo)
+    _git(repo, "mv", "a.txt", "b.txt")
+    # Move the blank line from the end to the start
+    (repo / "b.txt").write_text("\n" + _MANY_LINES.removesuffix("\n"))
+    _git(repo, "add", "--all")
+    args = ("--cached", "--ignore-blank-lines")
+    assert b"similarity index 100%" in _diff_bytes(repo, *args)
+    assert _notes(_diff(repo, *args)) == ["Content changes not shown by git"]
+
+
+def test_given_file_made_executable_and_git_omits_its_content_changes_then_says_so(repo: Path) -> None:
+    (repo / "a.txt").write_text("  original\n")
+    (repo / "a.txt").chmod(0o755)
+    assert _notes(_diff(repo, "-w")) == [
+        "Mode changed: 100644 → 100755 (executable)", "Content changes not shown by git",
+    ]
+
+
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+def test_given_empty_file_added_or_deleted_then_says_empty_file(tmp_path: Path, object_format: str) -> None:
+    _git(tmp_path, "init", "--quiet", f"--object-format={object_format}")
+    (tmp_path / "empty.txt").touch()
+    _git(tmp_path, "add", "--all")
+    assert _notes(_diff(tmp_path, "--cached")) == ["Empty file"]
+    assert _notes(_diff(tmp_path, "--cached", "-R")) == ["Empty file"]
+
+
+def test_given_file_with_only_blank_lines_added_and_git_omits_them_then_does_not_say_empty_file(repo: Path) -> None:
+    (repo / "b.txt").write_text("\n\n")
+    _git(repo, "add", "--all")
+    assert _notes(_diff(repo, "--cached", "--ignore-blank-lines")) == ["Content changes not shown by git"]
+
+
+def test_given_file_deleted_and_git_omits_its_content_then_does_not_say_empty_file(repo: Path) -> None:
+    _git(repo, "rm", "--quiet", "a.txt")
+    assert _notes(_diff(repo, "--cached", "--irreversible-delete")) == ["Content changes not shown by git"]
+
+
+def test_given_abbreviated_id_resembles_empty_content_then_does_not_say_empty_file() -> None:
+    assert _notes(parse(
+        b"diff --git a/a.txt b/a.txt\nnew file mode 100644\nindex 0000000..e69de29\n"
+    )) == ["Content changes not shown by git"]
+
+
+def test_given_git_names_file_but_reports_nothing_about_it_then_says_no_changes_reported() -> None:
+    # NOTE: Git is not known to output this in practice
+    assert _notes(parse(b"diff --git a/a.txt b/a.txt\n")) == ["No changes reported by git"]
+
+
 # === Test: Unrecognized Output ===
 
 def test_given_merge_conflict_then_combined_diff_is_shown_as_unrecognized(repo: Path) -> None:
@@ -314,9 +394,29 @@ def _git(repo: Path, *args: str) -> None:
 
 def _diff(repo: Path, *args: str) -> list[FileDiff]:
     """Diffs the repo with the same command that the gvc CLI uses."""
-    return parse(subprocess.run(
+    return parse(_diff_bytes(repo, *args))
+
+
+def _diff_bytes(repo: Path, *args: str) -> bytes:
+    return subprocess.run(
         [*GIT_DIFF_COMMAND, *args], cwd=repo, check=True, capture_output=True
-    ).stdout)
+    ).stdout
+
+
+# Ends with a blank line
+_MANY_LINES = "".join(f"line {i}\n" for i in range(20)) + "\n"
+
+
+def _commit_many_lines(repo: Path) -> None:
+    (repo / "a.txt").write_text(_MANY_LINES)
+    _git(repo, "commit", "--quiet", "--all", "--message", "many lines")
+
+
+def _notes(file_diffs: list[FileDiff]) -> list[str]:
+    """Returns the paragraphs shown in the section of the only file."""
+    (file_diff,) = file_diffs
+    html = _render_file(file_diff, 0, FileStats.of(file_diff), 0)
+    return [_visible_text(p) for p in re.findall(r"<p [^>]*>(.*?)</p>", html)]
 
 
 def _lines(file_diff: FileDiff) -> list[tuple[str, str]]:

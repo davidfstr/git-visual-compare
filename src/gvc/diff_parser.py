@@ -13,12 +13,24 @@ _COMBINED_DIFF_HEADER = re.compile(r"^diff --(?:cc|combined) (.+)$")
 _RENAME_OR_COPY = re.compile(r"^(rename|copy) (from|to) (.+)$")
 _FILE_MODE = re.compile(r"^(old mode|new mode|new file mode|deleted file mode) (\d+)$")
 _HUNK_HEADER = re.compile(r"^(@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*)$", re.DOTALL)
+_INDEX = re.compile(r"^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: \d+)?$")
 _BINARY = re.compile(r"^Binary files .+ differ$")
 
 # Lines in a file's header which are safe to not show to the user
 _IGNORED_HEADER_PREFIXES = (
-    "index ", "similarity index ", "dissimilarity index ", "--- ", "+++ ",
+    "similarity index ", "dissimilarity index ", "--- ", "+++ ",
 )
+
+# Full IDs that git uses for a file which is empty or doesn't exist
+_EMPTY_CONTENT_IDS = frozenset([
+    # Doesn't exist (SHA-1, SHA-256)
+    "0" * 40,
+    "0" * 64,
+
+    # Empty (SHA-1, SHA-256)
+    "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "473a0f4c3be8a93681a267e3b1e9a7dcda1185436fe141f7749120a303721813",
+])
 
 _UNRECOGNIZED_PATH = "(unrecognized git output)"
 
@@ -181,6 +193,19 @@ def _parse_extended_header(line: str, file_diff: FileDiff) -> bool:
         file_diff.status = "binary"
         return True
 
+    if line.startswith("index "):
+        # Detect whether content changed
+        # NOTE: Do NOT use "similarity index 100%" to detect unchanged content
+        #       because Git reports that even for some changes, such as
+        #       reordered lines.
+        # NOTE: Adding or deleting an empty file does not change any content.
+        #       If unsure whether file is empty, assume that content did change.
+        m = _INDEX.match(line)
+        file_diff.content_changed = (
+            m is None or not _EMPTY_CONTENT_IDS.issuperset(m.groups())
+        )
+        return True
+
     return line.startswith(_IGNORED_HEADER_PREFIXES)
 
 
@@ -283,6 +308,9 @@ class FileDiff:
     hunks: list[Hunk] = field(default_factory=list)
     old_mode: str | None = None  # only if reported by git
     new_mode: str | None = None  # only if reported by git
+    # True if git reported that content differs, even if it output no hunks,
+    # such as when only whitespace changed and the -w option was used
+    content_changed: bool = False
     # Lines that gvc doesn't understand, which must be shown to the user
     unrecognized_lines: list[str] = field(default_factory=list)
 

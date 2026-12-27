@@ -17,9 +17,14 @@ import time
 
 
 GIT_DIFF_COMMAND = [
-    "git", "diff", "--find-renames",
+    "git", "diff",
+    # Always detect renames
+    "--find-renames",
     # Override git config that would alter the format of the diff
     "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+    # Use full blob IDs so that diff_parser can reliably recognize the ID of
+    # empty content. An abbreviated ID could be forged.
+    "--full-index",
 ]
 
 

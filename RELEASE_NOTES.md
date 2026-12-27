@@ -14,6 +14,9 @@ Release Notes
     * Lines that differ only in line endings, tabs, trailing spaces, or
       invalid UTF-8 no longer look identical
     * Changes to file modes, such as making a file executable, are now shown
+    * Files whose content changes are omitted by git, such as a renamed file with
+      only whitespace changes when using `-w`, now say "Content changes not
+      shown by git" rather than "No changes"
     * Any `git diff` output that gvc does not understand, such as the diff of a
       merge conflict, is now shown as is, rather than as "No changes"
     * When the `GVC_NO_STUB_APP` environment variable is set,

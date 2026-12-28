@@ -10,6 +10,9 @@ import tempfile
 import traceback
 
 
+_REQUEST_FILE_SUFFIX = ".gvc"
+
+
 @dataclass(frozen=True)
 class GuiRequest:
     title: str
@@ -23,20 +26,33 @@ class GuiRequest:
 
     def write_to_temp_file(self) -> Path:
         """Write request to a new temp file and return its path."""
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".gvc", mode="wb") as f:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=_REQUEST_FILE_SUFFIX, mode="wb") as f:
             tmp_path = Path(f.name)
             self.write_to(tmp_path)
         return tmp_path
 
     @staticmethod
     def read_from(filepath: Path) -> GuiRequest:
-        """Read and delete a request file."""
-        data = filepath.read_bytes()
+        """
+        Read and delete a request file.
+
+        Raises ValueError, without deleting the file, if it does not look like
+        a request file. This protects unrelated files from accidental deletion,
+        but not from a process that deliberately imitates gvc.
+        """
+        if filepath.suffix != _REQUEST_FILE_SUFFIX:
+            raise ValueError(f"Not a gvc request file: {filepath}")
+        (meta_bytes, newline, diff_bytes) = filepath.read_bytes().partition(b"\n")
+        try:
+            meta = json.loads(meta_bytes)
+        except ValueError as e:
+            raise ValueError(f"Not a gvc request file: {filepath}") from e
+        title = meta.get("title") if isinstance(meta, dict) else None
+        if not newline or not isinstance(title, str):
+            raise ValueError(f"Not a gvc request file: {filepath}")
+
         filepath.unlink(missing_ok=True)
-        newline = data.index(b"\n")
-        meta = json.loads(data[:newline])
-        raw = data[newline + 1 :]
-        return GuiRequest(title=meta.get("title", "gvc"), diff_bytes=raw)
+        return GuiRequest(title=title, diff_bytes=diff_bytes)
 
 
 def gui_socket_path() -> Path:

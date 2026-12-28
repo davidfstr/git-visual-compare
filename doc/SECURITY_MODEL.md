@@ -36,8 +36,8 @@ In priority order:
 - **A sandboxed process, such as a coding agent, that can reach gvc's socket.**
   gvc is intended for direct use by a human. The sandbox configuration in this
   repository is only for developing gvc. Do not give a sandboxed process access
-  to the socket of a gvc running outside the sandbox: gvc reads and deletes
-  whatever file path it receives there.
+  to the socket of a gvc running outside the sandbox: gvc reads whatever file
+  path it receives there, and deletes the file if it looks like a gvc request.
 
 ## What gvc trusts
 

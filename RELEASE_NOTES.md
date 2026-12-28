@@ -1,6 +1,35 @@
 Release Notes
 -------------
 
+### main
+
+* Security fixes
+    * Text following an unusual line separator (such as a lone carriage return,
+      form feed, or U+2028) is no longer hidden from the diff.
+      It could be used to hide malicious code from a reviewer.
+    * Changes to files whose names contain non-ASCII or other special characters
+      are no longer missing or shown under a different file
+    * Characters that are invisible or misleading, such as zero-width characters
+      and bidirectional controls, are now shown as labels
+    * Lines that differ only in line endings, tabs, trailing spaces, or
+      invalid UTF-8 no longer look identical
+    * Changes to file modes, such as making a file executable, are now shown
+    * Files whose content changes are omitted by git, such as a renamed file with
+      only whitespace changes when using `-w`, now say "Content changes not
+      shown by git" rather than "No changes"
+    * Any `git diff` output that gvc does not understand, such as the diff of a
+      merge conflict, is now shown as is, rather than as "No changes"
+    * When the `GVC_NO_STUB_APP` environment variable is set,
+      the GUI no longer imports Python modules from the repository being reviewed
+    * Add a Content Security Policy to diff windows, as a second line of defense
+      against malicious diffs
+    * Document gvc's [security model](doc/SECURITY_MODEL.md)
+
+* Bug fixes
+    * Diffs now display correctly when using the `-R` or `--no-prefix` options,
+      or when git is configured with `diff.noprefix`, `diff.mnemonicPrefix`,
+      or `color.ui=always`
+
 ### v1.4.0 (December 25, 2026)
 
 * Workflow improvements

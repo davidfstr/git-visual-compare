@@ -64,7 +64,7 @@ def test_given_version_is_a_file_path_when_run_then_passes_it_to_git_diff() -> N
         gvc.cli.main()
 
     assert exc_info.value.code == 129
-    assert run.call_args.args[0] == ["git", "diff", "--find-renames", "--", "--version"]
+    assert run.call_args.args[0] == [*gvc.cli.GIT_DIFF_COMMAND, "--", "--version"]
 
 
 # === Test: Application: Lifecycle ===
@@ -204,3 +204,32 @@ def _non_macos_simulated() -> Iterator[None]:
         sys.modules.pop("gvc.cli", None)
         if saved is not None:
             sys.modules["gvc.cli"] = saved
+
+
+# === Test: Untrusted Repository ===
+
+@pytest.mark.parametrize("python_path", [
+    None,
+    # Has empty entries, which mean the current directory
+    os.pathsep,
+])
+def test_given_repository_contains_python_modules_when_gui_launched_then_does_not_import_them(
+    gvc_app: GvcApp,
+    diff_fixture: DiffFixture,
+    python_path: str | None,
+) -> None:
+    # Don't depend on the PYTHONPATH of the developer's shell
+    gvc_app.sandbox.env.pop("PYTHONPATH", None)
+    if python_path is not None:
+        gvc_app.sandbox.env["PYTHONPATH"] = python_path
+
+    # NOTE: Must be a module that is imported by the GUI but not by the CLI,
+    #       because the test harness itself launches the CLI using "python -m"
+    marker = diff_fixture.repo / "was_imported"
+    (diff_fixture.repo / "webview.py").write_text(f"open({str(marker)!r}, 'w').close()\n")
+
+    try:
+        gvc_app.run_cli(diff_fixture.args, cwd=diff_fixture.repo)
+    except TimeoutError:
+        pass  # GUI crashed because it imported the wrong module
+    assert not marker.exists()

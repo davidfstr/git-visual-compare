@@ -8,7 +8,9 @@ from harness.diff_fixture import DiffFixture
 from harness.playwrightkit import expect, Page
 from harness.sandbox import GvcSandbox
 import json
+from pathlib import Path
 import pytest
+import subprocess
 import time
 from typing import assert_never, Literal
 
@@ -334,3 +336,34 @@ def test_given_marks_visible_and_first_mark_is_current_when_press_shift_command_
 # (TODO: Test case sensitive vs. case-insensitive matching)
 # (TODO: Test whole word vs. non-whole word matching)
 # (TODO: Test regex vs. non-regex matching)
+
+
+# === Test: Hidden Characters ===
+
+def test_given_line_contains_hidden_characters_then_labels_are_visible_and_copying_yields_original_characters(
+    gvc_app: GvcApp,
+    tmp_path: Path,
+) -> None:
+    line = "a\u202eb\u200bc\x00d\ufeffe\U000e0041f"
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    # Prevent NUL from causing git to treat the file as binary
+    (tmp_path / ".gitattributes").write_text("*.py diff\n")
+    (tmp_path / "f.py").write_text(line + "\n", encoding="utf-8")
+    subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
+
+    page = gvc_app.page(gvc_app.run_cli(["--cached", "--", "f.py"], cwd=tmp_path))
+    expect(page.locator("#file-0")).to_be_visible()
+    result = page.evaluate("""() => {
+        const cell = document.querySelector("tr.line-added td.content");
+        const sel = window.getSelection();
+        sel.selectAllChildren(cell);
+        return {
+            widths: [...cell.querySelectorAll(".hidden-char")].map(
+                (span) => span.getBoundingClientRect().width),
+            copied: _buildClipboardText(sel),
+        };
+    }""")
+    assert isinstance(result, dict)
+    assert len(result["widths"]) == 5
+    assert min(result["widths"]) > 10
+    assert result["copied"] == "+" + line

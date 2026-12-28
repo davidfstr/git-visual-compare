@@ -36,8 +36,22 @@ document.addEventListener("DOMContentLoaded", () => {
     setupReorder();
 
     // Setup listeners on diff content
-    _setupWhenSectionCollapseThenScrollBackIntoView(document);
+    _setupLargeDiffGate();
+    _setupDiffContent(document);
 });
+
+/** Setup listeners on diff content, which for a large diff is initially absent. */
+function _setupDiffContent(/** @type {Document | Element} */ root) {
+    root.querySelectorAll(".outline-ctrl-btn").forEach((button) => {
+        if (!(button instanceof HTMLElement)) { throw new Error("Expected HTMLElement"); }
+        button.addEventListener("click", () => setAllSections(button.dataset.open === "true"));
+    });
+    root.querySelectorAll(".reviewed-label").forEach((label) => {
+        if (!(label instanceof HTMLElement)) { throw new Error("Expected HTMLElement"); }
+        label.addEventListener("click", (e) => onReviewedLabelClick(e, Number(label.dataset.fileIdx)));
+    });
+    _setupWhenSectionCollapseThenScrollBackIntoView(root);
+}
 
 // -----------------------------------------------------------------------------
 // Font Size
@@ -453,6 +467,12 @@ function _buildClipboardText(/** @type {Selection} */ selection) {
     const range = selection.getRangeAt(0);
     const fragment = range.cloneContents();
 
+    // Copy the original character rather than its label
+    fragment.querySelectorAll(".hidden-char").forEach((span) => {
+        if (!(span instanceof HTMLElement)) { throw new Error("Expected HTMLElement"); }
+        span.textContent = String.fromCodePoint(Number(span.dataset.code));
+    });
+
     const rows = Array.from(fragment.querySelectorAll("tr"));
     if (rows.length > 0) {
         // Multi-row selection: join each row's text with newlines.
@@ -466,6 +486,13 @@ function _buildClipboardText(/** @type {Selection} */ selection) {
 // -----------------------------------------------------------------------------
 // Large Diff Gate
 
+function _setupLargeDiffGate() {
+    document.querySelector("#large-diff-gate a")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        revealFullDiff();
+    });
+}
+
 function revealFullDiff() {
     const gate = document.getElementById("large-diff-gate");
     const full = document.getElementById("full-diff-hidden");
@@ -477,9 +504,9 @@ function revealFullDiff() {
     content.innerHTML = "";
     if (!(full instanceof HTMLTemplateElement)) { throw new Error("full-diff-hidden is not a <template>"); }
     content.appendChild(full.content.cloneNode(true));
-    
+
     // Setup listeners on diff content
-    _setupWhenSectionCollapseThenScrollBackIntoView(content);
+    _setupDiffContent(content);
     setupReorder();
 }
 

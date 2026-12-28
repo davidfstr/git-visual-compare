@@ -495,6 +495,19 @@ tr.line-removed td.content { background: var(--removed-bg); }
   font-weight: 600;
 }
 
+.file-note {
+  padding: 6px 12px;
+  color: var(--hunk-fg);
+}
+
+.unrecognized-lines {
+  padding: 0 12px 6px;
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 tr.line-hunk td {
   background: var(--hunk-bg);
   color: var(--hunk-fg);
@@ -515,6 +528,20 @@ tr.line-noeol td {
 /* Trailing whitespace highlight on added lines */
 .trailing-ws {
   background: var(--trailing-ws-bg);
+}
+
+/* Label for a character that would otherwise be invisible or misleading.
+   Is a pseudo-element so that it is excluded from Find and clipboard copies. */
+.hidden-char::before {
+  content: attr(data-label);
+  margin: 0 1px;
+  padding: 0 3px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 0.8em;
+  font-weight: 600;
 }
 
 /* Find highlights */

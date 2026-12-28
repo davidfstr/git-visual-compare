@@ -372,12 +372,12 @@ def test_given_empty_file_added_or_removed_then_shows_empty_file_message(
         expect(content).not_to_contain_text("No changes")
 
 
-def test_given_renamed_file_with_no_content_change_then_shows_no_changes_message(
+def test_given_renamed_file_with_no_content_change_then_shows_no_content_changes_message(
     gvc_app: GvcApp,
     diff_fixture: DiffFixture,
 ) -> None:
     window = gvc_app.run_cli(diff_fixture.args, cwd=diff_fixture.repo)
     page = gvc_app.page(window)
     renamed_section = page.locator("details.file-section", has_text="renamed_new.py")
-    expect(renamed_section).to_contain_text("No changes")
+    expect(renamed_section).to_contain_text("No content changes")
     expect(renamed_section).not_to_contain_text("Empty file")

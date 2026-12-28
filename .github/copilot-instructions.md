@@ -26,6 +26,7 @@ Key module boundaries — see [doc/module_map.txt](../doc/module_map.txt) for th
 | `ipc.py` | Stateless IPC helpers (socket path, temp file I/O) |
 | `diff_parser.py` | Unified diff bytes → `list[FileDiff]` |
 | `renderer.py` | Parsed diffs → self-contained HTML (CSS+JS inlined) |
+| `hidden_chars.py` | Labels characters that are invisible or misleading |
 | `window_manager.py` | pywebview window creation, cascading, dark mode |
 | `app_api.py` | JS↔Python bridge for preferences |
 | `prefs.py` | Persistent JSON settings with atomic writes |
